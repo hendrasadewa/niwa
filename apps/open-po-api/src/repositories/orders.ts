@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import {
   orderItems,
   orders,
@@ -75,17 +75,23 @@ export function createOrderRepo(db: Database) {
 
     async createOrderWithItems(
       order: NewOrderRecord,
-      items: NewOrderItemRecord[]
+      items: NewOrderItemRecord[],
+      quotaReservations: Array<{ waveProductId: string; quantity: number }> = []
     ): Promise<void> {
-      if (items.length === 0) {
-        await db.insert(orders).values(order);
-        return;
-      }
-
-      await db.batch([
+      const statements: Parameters<typeof db.batch>[0] = [
         db.insert(orders).values(order),
-        db.insert(orderItems).values(items),
-      ]);
+        ...(items.length > 0 ? [db.insert(orderItems).values(items)] : []),
+        ...quotaReservations.map((r) =>
+          db
+            .update(waveProducts)
+            .set({
+              reserved_quantity: sql`${waveProducts.reserved_quantity} + ${r.quantity}`,
+            })
+            .where(eq(waveProducts.id, r.waveProductId))
+        ),
+      ] as Parameters<typeof db.batch>[0];
+
+      await db.batch(statements);
     },
 
     async listByCustomerId(customerId: string) {

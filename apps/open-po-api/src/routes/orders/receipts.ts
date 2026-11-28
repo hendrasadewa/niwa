@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { authMiddleware, optionalAuthMiddleware } from "../../middlewares/auth";
+import { optionalAuthMiddleware } from "../../middlewares/auth";
 import { createMediaStorageRepo } from "../../repositories/media-storage";
 import { createOrderRepo } from "../../repositories/orders";
 import { createStoreRepo } from "../../repositories/stores";
@@ -31,8 +31,10 @@ orderReceiptsRoutes.put(
   async (c) => {
     const { id } = c.req.valid("param");
     const image = await extractUploadedImage(c, ["receipt", "file", "image"]);
+    const guestToken = c.req.header("X-Guest-Order-Token");
     const result = await getOrderService(c).uploadReceipt({
       user: c.get("user"),
+      guestToken,
       idOrSlug: id,
       image,
     });
@@ -43,12 +45,19 @@ orderReceiptsRoutes.put(
 // GET /api/v1/orders/:id/receipt
 orderReceiptsRoutes.get(
   "/:id/receipt",
-  authMiddleware,
+  optionalAuthMiddleware,
   validate("param", idParamSchema),
   async (c) => {
-    const user = c.get("user")!;
     const { id } = c.req.valid("param");
-    const object = await getOrderService(c).getReceipt(user, id);
-    return toImageResponse(object);
+    const guestToken = c.req.header("X-Guest-Order-Token");
+    const object = await getOrderService(c).getReceipt({
+      user: c.get("user"),
+      guestToken,
+      idOrSlug: id,
+    });
+    return toImageResponse(object, {
+      cacheControl: "private, no-store",
+      vary: "Authorization, X-Guest-Order-Token",
+    });
   }
 );

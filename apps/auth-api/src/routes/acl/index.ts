@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { authMiddleware } from "../../middlewares/auth";
+import { idpAuthMiddleware } from "../../middlewares/auth";
 import { requireAdmin } from "../../middlewares/rbac";
 import type { AppEnv } from "../../types/env";
 import { aclAppsRoutes } from "./apps";
@@ -9,8 +9,9 @@ import { aclUsersRoutes } from "./users";
 
 export const aclRoutes = new Hono<AppEnv>();
 
-// Every ACL & Role Management endpoint requires an authenticated Admin
-aclRoutes.use("*", authMiddleware, requireAdmin);
+// Every ACL & Role Management endpoint requires an authenticated Platform Admin
+// holding an IdP-scoped (`auth-web`) token.
+aclRoutes.use("*", idpAuthMiddleware, requireAdmin);
 
 aclRoutes.route("/apps", aclAppsRoutes);
 aclRoutes.route("/roles", aclRolesRoutes);

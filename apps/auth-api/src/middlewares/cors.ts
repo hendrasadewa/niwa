@@ -12,11 +12,13 @@ export async function isRequestOriginAllowed(
   origin: string | undefined
 ): Promise<boolean> {
   if (!origin) return false;
-  const allowLocalhost = !isSecureRequestUrl(c.req.url);
+  const allowLocalhost =
+    c.env.ENVIRONMENT === "development" || !isSecureRequestUrl(c.req.url);
 
   const staticAllowed = buildAllowedOriginsSet({
     envAllowedOrigins: c.env.ALLOWED_ORIGINS,
     authWebUrl: c.env.AUTH_WEB_URL,
+    allowLocalhost,
   });
 
   if (isOriginAllowed(origin, staticAllowed, allowLocalhost)) {
@@ -30,6 +32,7 @@ export async function isRequestOriginAllowed(
     registeredOrigins,
     envAllowedOrigins: c.env.ALLOWED_ORIGINS,
     authWebUrl: c.env.AUTH_WEB_URL,
+    allowLocalhost,
   });
 
   return isOriginAllowed(origin, dynamicAllowed, allowLocalhost);

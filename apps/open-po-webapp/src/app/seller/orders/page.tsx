@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { ReceiptImage } from "@/components/receipt-image";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ORDER_STATUSES,
@@ -422,12 +423,9 @@ export default function SellerKanbanOrdersPage() {
           </DialogHeader>
           {receiptPreviewOrder && (
             <div className="rounded-lg border bg-muted overflow-hidden flex justify-center max-h-[65vh]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={getOrderReceiptUrl(
-                  receiptPreviewOrder.slug || receiptPreviewOrder.id,
-                  receiptPreviewOrder.payment_receipt_url
-                )}
+              <ReceiptImage
+                orderId={receiptPreviewOrder.slug || receiptPreviewOrder.id}
+                cacheBuster={receiptPreviewOrder.payment_receipt_url}
                 alt="Transfer Receipt"
                 className="max-h-[60vh] object-contain"
               />

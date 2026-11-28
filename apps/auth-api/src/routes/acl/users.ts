@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import { ensureRbacSeeded } from "../../db/seed";
 import { createAppRepo } from "../../repositories/apps";
+import { createIdpSessionRepo } from "../../repositories/idp-sessions";
 import { createRefreshTokenRepo } from "../../repositories/refresh-tokens";
 import { createRoleRepo } from "../../repositories/roles";
 import { createUserRepo } from "../../repositories/users";
@@ -22,6 +23,7 @@ function getUserService(c: Context<AppEnv>) {
     appRepo: createAppRepo(db),
     roleRepo: createRoleRepo(db),
     refreshTokenRepo: createRefreshTokenRepo(db),
+    idpSessionRepo: createIdpSessionRepo(db),
     ensureSeeded: () => ensureRbacSeeded(db),
   });
 }

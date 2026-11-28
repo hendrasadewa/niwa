@@ -8,6 +8,7 @@ import {
   canUserAccessOrder,
   getPhoneLookupVariants,
   isSamePhoneNumber,
+  isValidGuestAccessToken,
   maskAddress,
   maskName,
   maskPhone,
@@ -219,7 +220,11 @@ export function createTrackingService({
       };
     },
 
-    async confirmReceived(idOrSlug: string, viewer?: AuthUser) {
+    async confirmReceived(
+      idOrSlug: string,
+      viewer?: AuthUser,
+      guestToken?: string
+    ) {
       const order = await orderRepo.findByIdOrSlug(idOrSlug);
       if (!order) {
         throw CommerceErrors.orderNotFound();
@@ -228,16 +233,31 @@ export function createTrackingService({
       const wave = await waveRepo.findById(order.wave_id);
       const store = wave ? await storeRepo.findById(wave.store_id) : null;
 
-      if (viewer && !canUserAccessOrder(viewer, order, store?.owner_id)) {
-        throw CommerceErrors.orderForbidden(
-          "You do not have permission to modify another customer's order"
-        );
-      }
+      const isAuthorizedMember = Boolean(
+        viewer && canUserAccessOrder(viewer, order, store?.owner_id)
+      );
 
-      if (order.customer_id && !viewer) {
-        throw CommerceErrors.memberOrderAuthRequired(
-          "Please log in to confirm receipt of a member order"
+      if (order.customer_id) {
+        if (!viewer) {
+          throw CommerceErrors.memberOrderAuthRequired(
+            "Please log in to confirm receipt of a member order"
+          );
+        }
+        if (!isAuthorizedMember) {
+          throw CommerceErrors.orderForbidden(
+            "You do not have permission to modify another customer's order"
+          );
+        }
+      } else if (!isAuthorizedMember) {
+        const hasValidGuestToken = await isValidGuestAccessToken(
+          guestToken,
+          order.guest_access_token_hash
         );
+        if (!hasValidGuestToken) {
+          throw CommerceErrors.orderForbidden(
+            "A valid guest order token is required to confirm delivery"
+          );
+        }
       }
 
       if (

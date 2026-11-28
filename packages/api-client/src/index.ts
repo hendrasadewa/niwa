@@ -89,6 +89,23 @@ export function createApiClient(config: ApiClientConfig) {
     unauthorizedHandler = handler;
   }
 
+  const baseOrigin = (() => {
+    try {
+      return new URL(baseUrl).origin;
+    } catch {
+      return null;
+    }
+  })();
+
+  function isTrustedOrigin(targetUrl: string): boolean {
+    if (!baseOrigin) return false;
+    try {
+      return new URL(targetUrl, baseUrl).origin === baseOrigin;
+    } catch {
+      return false;
+    }
+  }
+
   function buildUrl(
     endpoint: string,
     params?: Record<string, string | number | boolean | undefined | null>
@@ -124,9 +141,10 @@ export function createApiClient(config: ApiClientConfig) {
     } = options;
 
     const url = buildUrl(endpoint, params);
+    const trustedOrigin = isTrustedOrigin(url);
     const headers = new Headers(customHeaders);
 
-    const token = config.getAccessToken?.() ?? null;
+    const token = trustedOrigin ? (config.getAccessToken?.() ?? null) : null;
     if (token && !headers.has("Authorization")) {
       headers.set("Authorization", `Bearer ${token}`);
     }
@@ -148,6 +166,7 @@ export function createApiClient(config: ApiClientConfig) {
     });
 
     const canAttemptRefresh =
+      trustedOrigin &&
       response.status === 401 &&
       !hasRetried &&
       Boolean(config.refreshAccessToken) &&

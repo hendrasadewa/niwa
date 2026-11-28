@@ -140,13 +140,56 @@ export function maskAddress(address: string | null | undefined): string {
 }
 
 /**
+ * Generates a 256-bit cryptographically random capability token for guest orders.
+ */
+export function generateGuestAccessToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]!);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+/**
+ * Computes the hex-encoded SHA-256 hash of a guest access token for storage.
+ */
+export async function hashGuestAccessToken(rawToken: string): Promise<string> {
+  const data = new TextEncoder().encode(rawToken);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * Constant-time verification of a raw guest access token against its stored hash.
+ */
+export async function isValidGuestAccessToken(
+  rawToken: string | undefined | null,
+  storedHash: string | undefined | null
+): Promise<boolean> {
+  if (!rawToken || !storedHash) return false;
+  const computed = await hashGuestAccessToken(rawToken.trim());
+  if (computed.length !== storedHash.length) return false;
+  let diff = 0;
+  for (let i = 0; i < computed.length; i++) {
+    diff |= computed.charCodeAt(i) ^ storedHash.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
  * Determines whether an authenticated user is authorized to view/access an order's unmasked details.
+ * Guest orders are NOT linked via unverified phone numbers; guests must present
+ * their checkout-issued `X-Guest-Order-Token` capability token.
  */
 export function canUserAccessOrder(
   user: AuthUser,
   order: {
     customer_id: string | null;
-    guest_whatsapp: string | null;
+    guest_whatsapp?: string | null;
   },
   storeOwnerId?: string | null
 ): boolean {
@@ -158,12 +201,6 @@ export function canUserAccessOrder(
   }
   if (order.customer_id && order.customer_id === user.id) {
     return true;
-  }
-  if (!order.customer_id && order.guest_whatsapp) {
-    const userPhoneVariants = getPhoneLookupVariants(user.whatsapp_number);
-    if (userPhoneVariants.includes(order.guest_whatsapp)) {
-      return true;
-    }
   }
   return false;
 }

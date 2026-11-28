@@ -100,14 +100,31 @@ export function getOrderReceiptUrl(
   cacheBuster?: string | number | null
 ): string {
   const base = `${API_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}/receipt`;
-  const params = new URLSearchParams();
-  if (cacheBuster) {
-    params.set("v", String(cacheBuster));
-  }
+  return cacheBuster
+    ? `${base}?v=${encodeURIComponent(String(cacheBuster))}`
+    : base;
+}
+
+/**
+ * Fetches an authenticated order payment receipt using the `Authorization`
+ * or `X-Guest-Order-Token` header (never embedding bearer JWTs in query URLs).
+ */
+export async function fetchOrderReceiptBlob(
+  orderId: string,
+  options?: { cacheBuster?: string | number | null; guestToken?: string | null }
+): Promise<Blob> {
+  const url = getOrderReceiptUrl(orderId, options?.cacheBuster);
+  const headers = new Headers();
   const token = getAuthToken();
   if (token) {
-    params.set("token", token);
+    headers.set("Authorization", `Bearer ${token}`);
   }
-  const qs = params.toString();
-  return qs ? `${base}?${qs}` : base;
+  if (options?.guestToken) {
+    headers.set("X-Guest-Order-Token", options.guestToken);
+  }
+  const response = await fetch(url, { headers });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch receipt (${response.status})`);
+  }
+  return response.blob();
 }

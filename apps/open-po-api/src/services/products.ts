@@ -60,7 +60,6 @@ export function createProductService({
         name: string;
         description: string;
         base_price: number;
-        image_url?: string | null;
       };
     }) {
       const store = await assertStoreOwnership(
@@ -75,7 +74,7 @@ export function createProductService({
         name: input.payload.name,
         description: input.payload.description,
         base_price: input.payload.base_price,
-        image_url: input.payload.image_url ?? null,
+        image_url: null,
         is_archived: false,
       });
     },
@@ -159,9 +158,11 @@ export function createProductService({
 
       await mediaStorageRepo.put(objectKey, input.image.fileBuffer, mimeType);
 
+      const expectedPrefix = `products/${existingProduct.id}/`;
       if (
         existingProduct.image_url &&
-        existingProduct.image_url !== objectKey
+        existingProduct.image_url !== objectKey &&
+        existingProduct.image_url.startsWith(expectedPrefix)
       ) {
         await mediaStorageRepo.delete(existingProduct.image_url);
       }
@@ -179,7 +180,12 @@ export function createProductService({
 
     async getImage(productId: string): Promise<R2ObjectBody> {
       const product = await productRepo.findById(productId);
-      if (!product || !product.image_url) {
+      const expectedPrefix = `products/${productId}/`;
+      if (
+        !product ||
+        !product.image_url ||
+        !product.image_url.startsWith(expectedPrefix)
+      ) {
         throw CommerceErrors.mediaNotFound("Product image not found");
       }
 

@@ -249,7 +249,7 @@ export function createBookService({
         author: input.author,
         isbn: input.isbn,
         total_pages: input.total_pages,
-        cover_image_key: input.cover_image_key ?? null,
+        cover_image_key: null,
         bookshelf_id: resolvedBookshelfId,
         owner_id: resolvedOwner.owner_id,
         owner_name: resolvedOwner.owner_name,
@@ -351,7 +351,11 @@ export function createBookService({
         () => LibraryErrors.bookNotFound()
       );
 
-      if (existingBook.cover_image_key) {
+      const expectedPrefix = `covers/${existingBook.id}/`;
+      if (
+        existingBook.cover_image_key &&
+        existingBook.cover_image_key.startsWith(expectedPrefix)
+      ) {
         await coverStorageRepo.delete(existingBook.cover_image_key);
       }
 

@@ -129,6 +129,7 @@ export function createWaveRepo(db: Database) {
       return {
         ...input,
         quota: input.quota ?? null,
+        reserved_quantity: input.reserved_quantity ?? 0,
       };
     },
 

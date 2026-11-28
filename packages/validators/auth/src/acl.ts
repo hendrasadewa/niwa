@@ -6,6 +6,38 @@ export const appFilterQuerySchema = z.object({
   app_id: z.string().trim().min(1).max(64).optional(),
 });
 
+const httpOrHttpsUrlSchema = z
+  .string()
+  .trim()
+  .url()
+  .refine(
+    (value) => {
+      try {
+        const protocol = new URL(value).protocol;
+        return protocol === "https:" || protocol === "http:";
+      } catch {
+        return false;
+      }
+    },
+    { message: "URL must use https:// or http:// protocol" }
+  );
+
+const httpsIconUrlSchema = z
+  .string()
+  .trim()
+  .url()
+  .max(500)
+  .refine(
+    (value) => {
+      try {
+        return new URL(value).protocol === "https:";
+      } catch {
+        return false;
+      }
+    },
+    { message: "Icon URL must use https:// protocol" }
+  );
+
 export const createAppSchema = z.object({
   id: z
     .string()
@@ -27,11 +59,11 @@ export const createAppSchema = z.object({
     .trim()
     .min(1, "Description is required")
     .max(500, "Description must be at most 500 characters"),
-  allowed_origins: z.array(z.string().trim().url()).max(50).optional(),
-  allowed_redirect_uris: z.array(z.string().trim().url()).max(50).optional(),
+  allowed_origins: z.array(httpOrHttpsUrlSchema).max(50).optional(),
+  allowed_redirect_uris: z.array(httpOrHttpsUrlSchema).max(50).optional(),
   default_role_name: z.string().trim().min(1).max(64).nullable().optional(),
   require_consent: z.boolean().optional(),
-  icon_url: z.string().trim().url().max(500).nullable().optional(),
+  icon_url: httpsIconUrlSchema.nullable().optional(),
 });
 
 export const updateAppSchema = z.object({
@@ -47,11 +79,11 @@ export const updateAppSchema = z.object({
     .min(1, "Description is required")
     .max(500, "Description must be at most 500 characters")
     .optional(),
-  allowed_origins: z.array(z.string().trim().url()).max(50).optional(),
-  allowed_redirect_uris: z.array(z.string().trim().url()).max(50).optional(),
+  allowed_origins: z.array(httpOrHttpsUrlSchema).max(50).optional(),
+  allowed_redirect_uris: z.array(httpOrHttpsUrlSchema).max(50).optional(),
   default_role_name: z.string().trim().min(1).max(64).nullable().optional(),
   require_consent: z.boolean().optional(),
-  icon_url: z.string().trim().url().max(500).nullable().optional(),
+  icon_url: httpsIconUrlSchema.nullable().optional(),
 });
 
 export const createRoleSchema = z.object({

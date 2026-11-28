@@ -127,6 +127,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const sso = useNiwaSsoSession({
     client: openPoSsoClient,
     pathname,
+    protectedPrefixes: ["/profile", "/orders", "/seller"],
     postLogoutRedirect: "home",
     onAuthenticated: async ({ user: ssoUser }) => {
       await hydrateOpenPoProfile(mapSsoUserFallback(ssoUser));

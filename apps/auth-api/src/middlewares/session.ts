@@ -15,6 +15,7 @@ import { parseJsonStringArray } from "../utils/origin";
 import { hashToken, resolveIdpSessionTtl } from "../utils/token";
 
 const LAST_SEEN_TOUCH_INTERVAL_SECONDS = 300; // 5 minutes
+const MAX_ABSOLUTE_SESSION_TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days absolute cap
 
 async function resolveIdpSessionFromCookie(
   c: Context<AppEnv>
@@ -51,8 +52,10 @@ async function resolveIdpSessionFromCookie(
   let expiresAt = sessionRow.expires_at;
   if (now - sessionRow.last_seen_at >= LAST_SEEN_TOUCH_INTERVAL_SECONDS) {
     const ttl = resolveIdpSessionTtl(c.env.IDP_SESSION_TTL_SECONDS);
+    const maxExpiresAt =
+      sessionRow.created_at + MAX_ABSOLUTE_SESSION_TTL_SECONDS;
     lastSeenAt = now;
-    expiresAt = now + ttl;
+    expiresAt = Math.min(now + ttl, maxExpiresAt);
     await idpSessionRepo.touchLastSeen(sessionRow.id, lastSeenAt, expiresAt);
   }
 
@@ -133,12 +136,16 @@ export const requireSessionOrJwtMiddleware = createMiddleware<AppEnv>(
 
     let verified: NiwaJwtPayload;
     try {
-      verified = await verifyNiwaToken(token, {
-        activeKid: c.env.JWT_ACTIVE_KID,
-        privateKeyJwk: c.env.JWT_PRIVATE_KEY_JWK,
-        extraPublicJwks: c.env.JWT_PUBLIC_JWKS_EXTRA,
-        issuer: c.env.JWT_ISSUER,
-      });
+      verified = await verifyNiwaToken(
+        token,
+        {
+          activeKid: c.env.JWT_ACTIVE_KID,
+          privateKeyJwk: c.env.JWT_PRIVATE_KEY_JWK,
+          extraPublicJwks: c.env.JWT_PUBLIC_JWKS_EXTRA,
+          issuer: c.env.JWT_ISSUER,
+        },
+        "auth-web"
+      );
     } catch (err) {
       if (err instanceof AppError) throw err;
       throw AuthErrors.invalidOrExpiredJwt();

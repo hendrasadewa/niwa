@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm";
 import {
+  check,
   integer,
   sqliteTable,
   text,
@@ -60,11 +62,16 @@ export const waveProducts = sqliteTable(
       .references(() => products.id, { onDelete: "restrict" }),
     locked_price: integer("locked_price").notNull(),
     quota: integer("quota"),
+    reserved_quantity: integer("reserved_quantity").notNull().default(0),
   },
   (table) => [
     uniqueIndex("wave_products_wave_product_unique").on(
       table.wave_id,
       table.product_id
+    ),
+    check(
+      "wave_products_quota_check",
+      sql`${table.quota} IS NULL OR ${table.reserved_quantity} <= ${table.quota}`
     ),
   ]
 );
@@ -80,6 +87,7 @@ export const orders = sqliteTable("orders", {
   customer_whatsapp: text("customer_whatsapp"),
   guest_name: text("guest_name"),
   guest_whatsapp: text("guest_whatsapp"),
+  guest_access_token_hash: text("guest_access_token_hash"),
   shipping_address: text("shipping_address").notNull(),
   total_amount: integer("total_amount").notNull(),
   payment_receipt_url: text("payment_receipt_url"),

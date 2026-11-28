@@ -14,7 +14,10 @@ import { validateImageUpload } from "../utils/media";
 import {
   canUserAccessOrder,
   formatWhatsAppPhone,
+  generateGuestAccessToken,
   generateOrderSlug,
+  hashGuestAccessToken,
+  isValidGuestAccessToken,
   normalizePhoneForStorage,
 } from "../utils/order";
 import { assertStoreOwnership } from "./stores";
@@ -152,7 +155,13 @@ export function createOrderService({
       for (const wp of wpRecords) {
         const quantity = quantityByWaveProduct.get(wp.id) ?? 0;
         const subtotal = wp.locked_price * quantity;
+        if (!Number.isSafeInteger(subtotal) || subtotal < 0) {
+          throw CommerceErrors.waveItemsInvalid();
+        }
         totalAmount += subtotal;
+        if (!Number.isSafeInteger(totalAmount)) {
+          throw CommerceErrors.waveItemsInvalid();
+        }
 
         const itemId = crypto.randomUUID();
         orderItemsToInsert.push({
@@ -182,6 +191,11 @@ export function createOrderService({
         ? normalizePhoneForStorage(user.whatsapp_number)
         : null;
 
+      const rawGuestAccessToken = user ? null : generateGuestAccessToken();
+      const guestAccessTokenHash = rawGuestAccessToken
+        ? await hashGuestAccessToken(rawGuestAccessToken)
+        : null;
+
       const newOrder: NewOrderRecord = {
         id: orderId,
         slug: orderSlug,
@@ -191,6 +205,7 @@ export function createOrderService({
         customer_whatsapp: user ? normalizedCustomerWhatsapp : null,
         guest_name: user ? null : (payload.guest_name ?? null),
         guest_whatsapp: user ? null : normalizedGuestWhatsapp,
+        guest_access_token_hash: guestAccessTokenHash,
         shipping_address: shippingAddress,
         total_amount: totalAmount,
         payment_receipt_url: null,
@@ -199,7 +214,28 @@ export function createOrderService({
         created_at: now,
       };
 
-      await orderRepo.createOrderWithItems(newOrder, orderItemsToInsert);
+      const quotaReservations = wpRecords.map((wp) => ({
+        waveProductId: wp.id,
+        quantity: quantityByWaveProduct.get(wp.id) ?? 0,
+      }));
+
+      try {
+        await orderRepo.createOrderWithItems(
+          newOrder,
+          orderItemsToInsert,
+          quotaReservations
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "";
+        if (message.includes("CHECK constraint failed")) {
+          throw CommerceErrors.insufficientQuota(
+            "Requested item",
+            1,
+            0
+          );
+        }
+        throw err;
+      }
 
       const customerName = user
         ? user.name
@@ -213,11 +249,16 @@ export function createOrderService({
       const waPhone = formatWhatsAppPhone(store.whatsapp_contact);
       const whatsappRedirectUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(waMessage)}`;
 
+      const { guest_access_token_hash: _omitHash, ...publicOrder } = newOrder;
+
       return {
         order: {
-          ...newOrder,
+          ...publicOrder,
           items: enrichedItems,
         },
+        ...(rawGuestAccessToken
+          ? { guest_access_token: rawGuestAccessToken }
+          : {}),
         payment_instructions: store.payment_instructions,
         whatsapp_redirect_url: whatsappRedirectUrl,
         tracking_url: `/api/v1/track/${orderSlug}`,
@@ -399,6 +440,7 @@ export function createOrderService({
 
     async uploadReceipt(input: {
       user?: AuthUser;
+      guestToken?: string;
       idOrSlug: string;
       image: UploadedImageInput;
     }) {
@@ -410,15 +452,36 @@ export function createOrderService({
       const wave = await waveRepo.findById(order.wave_id);
       const store = wave ? await storeRepo.findById(wave.store_id) : null;
 
-      if (input.user && !canUserAccessOrder(input.user, order, store?.owner_id)) {
-        throw CommerceErrors.orderForbidden(
-          "You do not have permission to upload a payment receipt for another customer's order"
+      const isAuthorizedMember = Boolean(
+        input.user && canUserAccessOrder(input.user, order, store?.owner_id)
+      );
+
+      if (order.customer_id) {
+        if (!input.user) {
+          throw CommerceErrors.memberOrderAuthRequired(
+            "Please log in to upload a payment receipt for a member order"
+          );
+        }
+        if (!isAuthorizedMember) {
+          throw CommerceErrors.orderForbidden(
+            "You do not have permission to upload a payment receipt for another customer's order"
+          );
+        }
+      } else if (!isAuthorizedMember) {
+        const hasValidGuestToken = await isValidGuestAccessToken(
+          input.guestToken,
+          order.guest_access_token_hash
         );
+        if (!hasValidGuestToken) {
+          throw CommerceErrors.orderForbidden(
+            "A valid guest order token is required to upload a payment receipt"
+          );
+        }
       }
 
-      if (order.customer_id && !input.user) {
-        throw CommerceErrors.memberOrderAuthRequired(
-          "Please log in to upload a payment receipt for a member order"
+      if (order.status !== "Received" && order.payment_receipt_url) {
+        throw CommerceErrors.orderForbidden(
+          "Payment receipt cannot be overwritten after payment verification"
         );
       }
 
@@ -427,9 +490,11 @@ export function createOrderService({
 
       await mediaStorageRepo.put(objectKey, input.image.fileBuffer, mimeType);
 
+      const expectedPrefix = `receipts/${order.id}/`;
       if (
         order.payment_receipt_url &&
-        order.payment_receipt_url !== objectKey
+        order.payment_receipt_url !== objectKey &&
+        order.payment_receipt_url.startsWith(expectedPrefix)
       ) {
         await mediaStorageRepo.delete(order.payment_receipt_url);
       }
@@ -448,19 +513,49 @@ export function createOrderService({
       };
     },
 
-    async getReceipt(user: AuthUser, idOrSlug: string): Promise<R2ObjectBody> {
-      const order = await orderRepo.findByIdOrSlug(idOrSlug);
-      if (!order || !order.payment_receipt_url) {
+    async getReceipt(input: {
+      user?: AuthUser;
+      guestToken?: string;
+      idOrSlug: string;
+    }): Promise<R2ObjectBody> {
+      const order = await orderRepo.findByIdOrSlug(input.idOrSlug);
+      const expectedPrefix = order ? `receipts/${order.id}/` : "";
+      if (
+        !order ||
+        !order.payment_receipt_url ||
+        !order.payment_receipt_url.startsWith(expectedPrefix)
+      ) {
         throw CommerceErrors.mediaNotFound("Payment receipt image not found");
       }
 
       const wave = await waveRepo.findById(order.wave_id);
       const store = wave ? await storeRepo.findById(wave.store_id) : null;
 
-      if (!canUserAccessOrder(user, order, store?.owner_id)) {
-        throw CommerceErrors.orderForbidden(
-          "You do not have permission to view another customer's payment receipt"
+      const isAuthorizedMember = Boolean(
+        input.user && canUserAccessOrder(input.user, order, store?.owner_id)
+      );
+
+      if (!isAuthorizedMember) {
+        if (order.customer_id) {
+          if (!input.user) {
+            throw CommerceErrors.memberOrderAuthRequired(
+              "Please log in to view this payment receipt"
+            );
+          }
+          throw CommerceErrors.orderForbidden(
+            "You do not have permission to view another customer's payment receipt"
+          );
+        }
+
+        const hasValidGuestToken = await isValidGuestAccessToken(
+          input.guestToken,
+          order.guest_access_token_hash
         );
+        if (!hasValidGuestToken) {
+          throw CommerceErrors.orderForbidden(
+            "You do not have permission to view this payment receipt"
+          );
+        }
       }
 
       const object = await mediaStorageRepo.get(order.payment_receipt_url);

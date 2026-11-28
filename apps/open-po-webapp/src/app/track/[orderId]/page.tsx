@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { ReceiptImage } from "@/components/receipt-image";
 import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -493,12 +494,9 @@ export default function OrderTrackingTimelinePage() {
                   </div>
                 ) : (
                   <div className="rounded-lg border bg-muted overflow-hidden flex justify-center max-h-56">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={getOrderReceiptUrl(
-                        orderCode,
-                        `${tracking.payment_receipt_url}-${receiptBust}`
-                      )}
+                    <ReceiptImage
+                      orderId={orderCode}
+                      cacheBuster={`${tracking.payment_receipt_url}-${receiptBust}`}
                       alt="Payment Receipt"
                       className="max-h-52 object-contain"
                     />

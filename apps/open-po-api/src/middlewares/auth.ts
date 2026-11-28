@@ -29,15 +29,17 @@ async function resolveUserFromToken(
     verified.sub
   );
 
-  const openPoRoles = Array.isArray(verified.roles)
-    ? (verified.roles as RoleName[])
-    : Array.isArray(verified.app_roles?.[OPEN_PO_APP_ID])
-      ? (verified.app_roles[OPEN_PO_APP_ID] as RoleName[])
+  const openPoRoles = Array.isArray(verified.app_roles?.[OPEN_PO_APP_ID])
+    ? (verified.app_roles[OPEN_PO_APP_ID] as RoleName[])
+    : Array.isArray(verified.roles)
+      ? (verified.roles as RoleName[])
       : [];
-  const openPoPermissions = Array.isArray(verified.permissions)
-    ? verified.permissions
-    : Array.isArray(verified.app_permissions?.[OPEN_PO_APP_ID])
-      ? verified.app_permissions[OPEN_PO_APP_ID]
+  const openPoPermissions = Array.isArray(
+    verified.app_permissions?.[OPEN_PO_APP_ID]
+  )
+    ? verified.app_permissions[OPEN_PO_APP_ID]
+    : Array.isArray(verified.permissions)
+      ? verified.permissions
       : [];
 
   return {
@@ -57,13 +59,10 @@ async function resolveUserFromToken(
 
 export const authMiddleware = createMiddleware<AppEnv>(async (c, next) => {
   const authHeader = c.req.header("Authorization");
-  const queryToken = c.req.query("token");
 
   let token = "";
   if (authHeader && authHeader.startsWith("Bearer ")) {
     token = authHeader.slice("Bearer ".length).trim();
-  } else if (queryToken) {
-    token = queryToken.trim();
   }
 
   if (!token) {

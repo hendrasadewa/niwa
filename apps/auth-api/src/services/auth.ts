@@ -1,4 +1,5 @@
 import { AuthErrors } from "../errors/auth";
+import type { IdpSessionRepo } from "../repositories/idp-sessions";
 import type { RefreshTokenRepo } from "../repositories/refresh-tokens";
 import type { RoleRepo, UserAppRoleAssignment } from "../repositories/roles";
 import type { UserRecord, UserRepo } from "../repositories/users";
@@ -11,6 +12,11 @@ import { signNiwaToken, type JwtSigningConfig } from "../utils/jwt";
 import { hashPassword, verifyPassword } from "../utils/password";
 import { generateRawRefreshToken, hashRefreshToken } from "../utils/token";
 
+// Constant dummy PBKDF2 hash used to equalize login response timing when the
+// requested account does not exist or is inactive.
+const DUMMY_PASSWORD_HASH =
+  "pbkdf2:100000:00000000000000000000000000000000:0000000000000000000000000000000000000000000000000000000000000000";
+
 export type AuthServiceConfig = {
   jwtSigning: JwtSigningConfig;
   adminEmail?: string;
@@ -22,6 +28,7 @@ export type AuthServiceDeps = {
   userRepo: UserRepo;
   roleRepo: RoleRepo;
   refreshTokenRepo: RefreshTokenRepo;
+  idpSessionRepo?: IdpSessionRepo;
   ensureSeeded: () => Promise<void>;
   config: AuthServiceConfig;
 };
@@ -49,6 +56,7 @@ export function createAuthService({
   userRepo,
   roleRepo,
   refreshTokenRepo,
+  idpSessionRepo,
   ensureSeeded,
   config,
 }: AuthServiceDeps) {
@@ -100,12 +108,6 @@ export function createAuthService({
         throw AuthErrors.emailAlreadyRegistered();
       }
 
-      const userCount = await userRepo.countAll();
-      const isFirstUser = userCount === 0;
-      const isConfiguredAdmin =
-        Boolean(config.adminEmail) &&
-        config.adminEmail?.toLowerCase() === normalizedEmail;
-
       const userId = crypto.randomUUID();
       const now = Math.floor(Date.now() / 1000);
       const passwordHash = await hashPassword(input.password);
@@ -123,39 +125,31 @@ export function createAuthService({
 
       const roleAssignments: UserAppRoleAssignment[] = [];
 
-      if (isFirstUser || isConfiguredAdmin) {
-        roleAssignments.push(
-          { user_id: userId, app_id: "open-po", role_id: "open-po:role-member" },
-          { user_id: userId, app_id: "open-po", role_id: "open-po:role-seller" },
-          { user_id: userId, app_id: "open-po", role_id: "open-po:role-admin" },
-          { user_id: userId, app_id: "pustaka", role_id: "pustaka:role-member" },
-          { user_id: userId, app_id: "pustaka", role_id: "pustaka:role-admin" }
-        );
-      } else {
-        const memberRole = await roleRepo.findByAppAndName(
+      // Public registration never auto-elevates to `admin`. Initial platform
+      // administrators must be provisioned out-of-band.
+      const memberRole = await roleRepo.findByAppAndName(
+        targetAppId,
+        "member"
+      );
+      if (memberRole) {
+        roleAssignments.push({
+          user_id: userId,
+          app_id: memberRole.app_id,
+          role_id: memberRole.id,
+        });
+      }
+
+      if (input.role === "seller" && targetAppId === "open-po") {
+        const sellerRole = await roleRepo.findByAppAndName(
           targetAppId,
-          "member"
+          "seller"
         );
-        if (memberRole) {
+        if (sellerRole) {
           roleAssignments.push({
             user_id: userId,
-            app_id: memberRole.app_id,
-            role_id: memberRole.id,
+            app_id: sellerRole.app_id,
+            role_id: sellerRole.id,
           });
-        }
-
-        if (input.role === "seller") {
-          const sellerRole = await roleRepo.findByAppAndName(
-            targetAppId,
-            "seller"
-          );
-          if (sellerRole) {
-            roleAssignments.push({
-              user_id: userId,
-              app_id: sellerRole.app_id,
-              role_id: sellerRole.id,
-            });
-          }
         }
       }
 
@@ -196,6 +190,7 @@ export function createAuthService({
       const userRecord = await userRepo.findByEmail(normalizedEmail);
 
       if (!userRecord || !userRecord.is_active) {
+        await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
         throw AuthErrors.invalidCredentials();
       }
 
@@ -316,7 +311,14 @@ export function createAuthService({
 
     async logoutAll(userId: string): Promise<number> {
       const now = Math.floor(Date.now() / 1000);
-      return refreshTokenRepo.revokeAllForUser(userId, now);
+      const revokedRefresh = await refreshTokenRepo.revokeAllForUser(
+        userId,
+        now
+      );
+      const revokedIdp = idpSessionRepo
+        ? await idpSessionRepo.revokeAllForUser(userId, now)
+        : 0;
+      return revokedRefresh + revokedIdp;
     },
 
     async listSessions(userId: string): Promise<ActiveSessionResponse[]> {
@@ -354,6 +356,9 @@ export function createAuthService({
 
       if (input.revokeOtherSessions !== false) {
         await refreshTokenRepo.revokeAllForUser(input.currentUser.id, now);
+        if (idpSessionRepo) {
+          await idpSessionRepo.revokeAllForUser(input.currentUser.id, now);
+        }
       }
 
       const { app_roles, app_permissions } =

@@ -129,7 +129,7 @@ export function createPasskeyService({
           expectedChallenge: challengeRow.challenge,
           expectedOrigin: config.expectedOrigin,
           expectedRPID: config.rpID,
-          requireUserVerification: false,
+          requireUserVerification: true,
         });
       } catch {
         throw AuthErrors.passkeyVerificationFailed(
@@ -211,39 +211,20 @@ export function createPasskeyService({
       }
     },
 
-    async startLogin(email?: string) {
-      let allowCredentials:
-        | Array<{ id: string; transports?: AuthenticatorTransportFuture[] }>
-        | undefined;
-      let matchedUserId: string | null = null;
-
-      if (email) {
-        const user = await userRepo.findByEmail(email.toLowerCase());
-        if (user && user.is_active) {
-          matchedUserId = user.id;
-          const creds = await webauthnRepo.listCredentialsByUser(user.id);
-          if (creds.length > 0) {
-            allowCredentials = creds.map((cred) => ({
-              id: cred.id,
-              transports: parseJsonStringArray(
-                cred.transports
-              ) as AuthenticatorTransportFuture[],
-            }));
-          }
-        }
-      }
-
+    async startLogin(_email?: string) {
+      // Rely on discoverable credentials (resident keys) and omit
+      // `allowCredentials` so unauthenticated callers cannot enumerate
+      // registered email addresses or harvest credential IDs.
       const options = await generateAuthenticationOptions({
         rpID: config.rpID,
-        userVerification: "preferred",
-        ...(allowCredentials ? { allowCredentials } : {}),
+        userVerification: "required",
       });
 
       const now = Math.floor(Date.now() / 1000);
       const challengeId = crypto.randomUUID();
       await webauthnRepo.createChallenge({
         id: challengeId,
-        user_id: matchedUserId,
+        user_id: null,
         challenge: options.challenge,
         purpose: "authenticate",
         expires_at: now + WEBAUTHN_CHALLENGE_TTL_SECONDS,
@@ -299,7 +280,7 @@ export function createPasskeyService({
           expectedChallenge: challengeRow.challenge,
           expectedOrigin: config.expectedOrigin,
           expectedRPID: config.rpID,
-          requireUserVerification: false,
+          requireUserVerification: true,
           credential: {
             id: credentialRecord.id,
             publicKey: base64UrlToUint8Array(credentialRecord.public_key),

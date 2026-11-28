@@ -28,6 +28,7 @@ import {
   Button,
   Badge,
 } from "@niwa/ui/primitives";
+import { ReceiptImage } from "@/components/receipt-image";
 import { useAuth } from "@/providers/auth-provider";
 import { useCart } from "@/providers/cart-provider";
 import { apiClient, ApiError, getOrderReceiptUrl } from "@/lib/api";
@@ -253,9 +254,9 @@ export default function CheckoutPage() {
                     Receipt Uploaded
                   </Badge>
                   <div className="max-h-56 overflow-hidden rounded-lg border bg-muted flex justify-center">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={getOrderReceiptUrl(orderCode, receiptBust)}
+                    <ReceiptImage
+                      orderId={orderCode}
+                      cacheBuster={receiptBust}
                       alt="Payment Receipt"
                       className="max-h-52 object-contain"
                     />
@@ -270,9 +271,25 @@ export default function CheckoutPage() {
               </h3>
               <Button className="w-full gap-2" asChild>
                 <a
-                  href={checkoutResult.whatsapp_redirect_url}
+                  href={(() => {
+                    try {
+                      const parsed = new URL(
+                        checkoutResult.whatsapp_redirect_url
+                      );
+                      if (
+                        parsed.protocol === "https:" &&
+                        (parsed.hostname === "wa.me" ||
+                          parsed.hostname === "api.whatsapp.com")
+                      ) {
+                        return parsed.toString();
+                      }
+                    } catch {
+                      // Fall back to safe URL
+                    }
+                    return "https://wa.me";
+                  })()}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                 >
                   <MessageCircle className="h-4 w-4" />
                   Send Confirmation on WhatsApp

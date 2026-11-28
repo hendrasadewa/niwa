@@ -185,9 +185,23 @@ export function BookDetailCard({
 
             <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border text-xs">
               <a
-                href={book.openLibraryUrl}
+                href={(() => {
+                  try {
+                    const parsed = new URL(book.openLibraryUrl);
+                    if (
+                      parsed.protocol === "https:" &&
+                      (parsed.hostname === "openlibrary.org" ||
+                        parsed.hostname.endsWith(".openlibrary.org"))
+                    ) {
+                      return parsed.toString();
+                    }
+                  } catch {
+                    // Fall back to safe OpenLibrary root
+                  }
+                  return "https://openlibrary.org";
+                })()}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="text-primary hover:text-primary-hover font-medium underline underline-offset-4 transition-colors"
               >
                 View edition on OpenLibrary.org ↗

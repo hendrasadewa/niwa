@@ -85,6 +85,8 @@ bookCoversRoutes.get(
       "Cache-Control",
       isPublic ? "public, max-age=3600" : "private, no-store"
     );
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
 
     return new Response(object.body, {
       status: 200,

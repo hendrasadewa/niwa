@@ -74,10 +74,7 @@ export function createProfileService({
       const targetUserId = input.user_id ?? input.caller.id;
       const callerIsAdmin = isUserAdmin(input.caller, input.app_id);
 
-      if (
-        (targetUserId !== input.caller.id || input.role === "admin") &&
-        !callerIsAdmin
-      ) {
+      if (!callerIsAdmin) {
         throw AuthErrors.adminRequiredForGrant();
       }
 

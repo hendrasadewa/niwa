@@ -1,6 +1,7 @@
 import { errorHandler, notFoundHandler } from "@niwa/api-core/errors";
 import { createOriginCorsMiddleware } from "@niwa/api-core/middlewares";
 import { Hono } from "hono";
+import { secureHeaders } from "hono/secure-headers";
 import { dbMiddleware } from "./middlewares/db";
 import { authRoutes } from "./routes/auth";
 import { meRoutes } from "./routes/me";
@@ -14,6 +15,14 @@ import type { AppEnv } from "./types/env";
 
 const app = new Hono<AppEnv>();
 
+app.use(
+  "*",
+  secureHeaders({
+    xFrameOptions: "DENY",
+    xContentTypeOptions: "nosniff",
+    referrerPolicy: "strict-origin-when-cross-origin",
+  })
+);
 app.use(
   "*",
   createOriginCorsMiddleware<AppEnv>({

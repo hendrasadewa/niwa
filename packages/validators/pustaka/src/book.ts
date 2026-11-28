@@ -24,7 +24,6 @@ export const createBookSchema = z.object({
     .number()
     .int("Total pages must be an integer")
     .positive("Total pages must be greater than 0"),
-  cover_image_key: z.string().trim().min(1).nullable().optional(),
   bookshelf_id: z.string().trim().min(1).nullable().optional(),
   owner_id: z.string().trim().min(1).nullable().optional(),
   owner_name: z
@@ -39,9 +38,7 @@ export const createBookWithLibrarySchema = createBookSchema.extend({
   library_id: z.string().trim().min(1, "Library ID is required"),
 });
 
-export const updateBookSchema = createBookSchema
-  .omit({ cover_image_key: true })
-  .partial();
+export const updateBookSchema = createBookSchema.partial();
 
 export const updateBookLocationSchema = z.object({
   bookshelf_id: z.string().trim().min(1, "Bookshelf ID is required").nullable(),

@@ -19,7 +19,8 @@ export const checkoutOrderItemSchema = z.object({
   quantity: z
     .number()
     .int("Quantity must be an integer")
-    .positive("Quantity must be at least 1"),
+    .positive("Quantity must be at least 1")
+    .max(1000, "Quantity per item cannot exceed 1,000"),
 });
 
 export const checkoutOrderSchema = z.object({
@@ -55,7 +56,8 @@ export const checkoutOrderSchema = z.object({
     .optional(),
   items: z
     .array(checkoutOrderItemSchema)
-    .min(1, "Order must contain at least one item"),
+    .min(1, "Order must contain at least one item")
+    .max(50, "Order cannot exceed 50 line items"),
 });
 
 export const updateOrderStatusSchema = z.object({

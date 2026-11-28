@@ -1,5 +1,6 @@
 import { AclErrors } from "../errors/acl";
 import type { AppRepo } from "../repositories/apps";
+import type { IdpSessionRepo } from "../repositories/idp-sessions";
 import type { RefreshTokenRepo } from "../repositories/refresh-tokens";
 import type { RoleRepo } from "../repositories/roles";
 import type { UserRecord, UserRepo } from "../repositories/users";
@@ -11,6 +12,7 @@ export type UserServiceDeps = {
   appRepo: AppRepo;
   roleRepo: RoleRepo;
   refreshTokenRepo: RefreshTokenRepo;
+  idpSessionRepo?: IdpSessionRepo;
   ensureSeeded: () => Promise<void>;
 };
 
@@ -19,6 +21,7 @@ export function createUserService({
   appRepo,
   roleRepo,
   refreshTokenRepo,
+  idpSessionRepo,
   ensureSeeded,
 }: UserServiceDeps) {
   async function hydrateUser(record: UserRecord): Promise<AuthUserResponse> {
@@ -119,10 +122,14 @@ export function createUserService({
 
       let revokedSessions = 0;
       if (!input.is_active) {
-        revokedSessions = await refreshTokenRepo.revokeAllForUser(
+        const revokedRefresh = await refreshTokenRepo.revokeAllForUser(
           userRecord.id,
           now
         );
+        const revokedIdp = idpSessionRepo
+          ? await idpSessionRepo.revokeAllForUser(userRecord.id, now)
+          : 0;
+        revokedSessions = revokedRefresh + revokedIdp;
       }
 
       const { app_roles, app_permissions } =

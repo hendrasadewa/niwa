@@ -1,5 +1,6 @@
 import { errorHandler, notFoundHandler } from "@niwa/api-core/errors";
 import { Hono } from "hono";
+import { secureHeaders } from "hono/secure-headers";
 import { strictCorsMiddleware } from "./middlewares/cors";
 import { dbMiddleware } from "./middlewares/db";
 import { accountRoutes } from "./routes/account";
@@ -11,6 +12,14 @@ import type { AppEnv } from "./types/env";
 
 const app = new Hono<AppEnv>();
 
+app.use(
+  "*",
+  secureHeaders({
+    xFrameOptions: "DENY",
+    xContentTypeOptions: "nosniff",
+    referrerPolicy: "no-referrer",
+  })
+);
 app.use("*", strictCorsMiddleware);
 app.use("/api/*", dbMiddleware);
 

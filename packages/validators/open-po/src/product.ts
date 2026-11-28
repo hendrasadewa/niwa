@@ -15,12 +15,12 @@ export const createProductSchema = z.object({
   base_price: z
     .number()
     .int("Base price must be an integer (lowest currency denomination)")
-    .nonnegative("Base price cannot be negative"),
-  image_url: z.string().trim().min(1).nullable().optional(),
+    .nonnegative("Base price cannot be negative")
+    .max(1_000_000_000, "Base price exceeds maximum allowed value"),
 });
 
 export const updateProductSchema = createProductSchema
-  .omit({ store_id: true, image_url: true })
+  .omit({ store_id: true })
   .partial();
 
 export const archiveProductSchema = z.object({

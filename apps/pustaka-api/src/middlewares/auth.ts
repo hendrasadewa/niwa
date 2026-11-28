@@ -32,15 +32,17 @@ async function authenticateBearerToken(
     throw AuthErrors.invalidTokenPayload();
   }
 
-  const pustakaRoles = Array.isArray(verified.roles)
-    ? (verified.roles as RoleName[])
-    : Array.isArray(verified.app_roles?.[PUSTAKA_APP_ID])
-      ? (verified.app_roles[PUSTAKA_APP_ID] as RoleName[])
+  const pustakaRoles = Array.isArray(verified.app_roles?.[PUSTAKA_APP_ID])
+    ? (verified.app_roles[PUSTAKA_APP_ID] as RoleName[])
+    : Array.isArray(verified.roles)
+      ? (verified.roles as RoleName[])
       : [];
-  const pustakaPermissions = Array.isArray(verified.permissions)
-    ? verified.permissions
-    : Array.isArray(verified.app_permissions?.[PUSTAKA_APP_ID])
-      ? verified.app_permissions[PUSTAKA_APP_ID]
+  const pustakaPermissions = Array.isArray(
+    verified.app_permissions?.[PUSTAKA_APP_ID]
+  )
+    ? verified.app_permissions[PUSTAKA_APP_ID]
+    : Array.isArray(verified.permissions)
+      ? verified.permissions
       : [];
 
   return {

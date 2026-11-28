@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import { ensureRbacSeeded } from "../../db/seed";
 import { authMiddleware } from "../../middlewares/auth";
+import { createRateLimitMiddleware } from "../../middlewares/rate-limit";
 import { createAppRepo } from "../../repositories/apps";
 import { createConsentRepo } from "../../repositories/consents";
 import { createIdpSessionRepo } from "../../repositories/idp-sessions";
@@ -10,7 +11,10 @@ import { createUserRepo } from "../../repositories/users";
 import { createAuthService } from "../../services/auth";
 import { createSsoService } from "../../services/sso";
 import type { AppEnv } from "../../types/env";
-import { buildSessionSetCookie } from "../../utils/cookie";
+import {
+  buildClearSessionCookie,
+  buildSessionSetCookie,
+} from "../../utils/cookie";
 import { resolveAccessTokenTtl, resolveAuthWebUrl } from "../../utils/jwt";
 import {
   resolveIdpSessionTtl,
@@ -41,6 +45,7 @@ function getAuthService(c: Context<AppEnv>) {
     userRepo: createUserRepo(db),
     roleRepo: createRoleRepo(db),
     refreshTokenRepo: createRefreshTokenRepo(db),
+    idpSessionRepo: createIdpSessionRepo(db),
     ensureSeeded: () => ensureRbacSeeded(db),
     config: {
       jwtSigning: getJwtSigningConfig(c),
@@ -68,10 +73,20 @@ function getSsoService(c: Context<AppEnv>) {
   });
 }
 
+const authRateLimit = createRateLimitMiddleware({
+  bucket: "auth-core",
+  maxRequests: 20,
+  windowMs: 60_000,
+});
+
 export const authCoreRoutes = new Hono<AppEnv>();
 
 // POST /api/v1/auth/register
-authCoreRoutes.post("/register", validate("json", registerSchema), async (c) => {
+authCoreRoutes.post(
+  "/register",
+  authRateLimit,
+  validate("json", registerSchema),
+  async (c) => {
   const body = c.req.valid("json");
   const userAgent = c.req.header("User-Agent");
   const result = await getAuthService(c).register({
@@ -108,7 +123,11 @@ authCoreRoutes.post("/register", validate("json", registerSchema), async (c) => 
 });
 
 // POST /api/v1/auth/login
-authCoreRoutes.post("/login", validate("json", loginSchema), async (c) => {
+authCoreRoutes.post(
+  "/login",
+  authRateLimit,
+  validate("json", loginSchema),
+  async (c) => {
   const body = c.req.valid("json");
   const userAgent = c.req.header("User-Agent");
   const result = await getAuthService(c).login({
@@ -137,6 +156,7 @@ authCoreRoutes.post("/login", validate("json", loginSchema), async (c) => {
 // POST /api/v1/auth/refresh
 authCoreRoutes.post(
   "/refresh",
+  authRateLimit,
   validate("json", refreshTokenSchema),
   async (c) => {
     const { refresh_token } = c.req.valid("json");
@@ -152,6 +172,7 @@ authCoreRoutes.post(
 authCoreRoutes.post("/logout", validate("json", logoutSchema), async (c) => {
   const { refresh_token } = c.req.valid("json");
   await getAuthService(c).logout(refresh_token);
+  c.header("Set-Cookie", buildClearSessionCookie(c.req.url));
   return c.json({ message: "Logged out successfully" });
 });
 
@@ -159,6 +180,7 @@ authCoreRoutes.post("/logout", validate("json", logoutSchema), async (c) => {
 authCoreRoutes.post("/logout-all", authMiddleware, async (c) => {
   const user = c.get("user")!;
   const revokedCount = await getAuthService(c).logoutAll(user.id);
+  c.header("Set-Cookie", buildClearSessionCookie(c.req.url));
   return c.json({
     message: "Logged out from all sessions",
     revoked_sessions: revokedCount,

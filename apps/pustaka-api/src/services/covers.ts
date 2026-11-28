@@ -73,9 +73,11 @@ export function createCoverService({
 
       await coverStorageRepo.put(objectKey, input.fileBuffer, normalizedMime);
 
+      const expectedPrefix = `covers/${input.bookId}/`;
       if (
         existingBook.cover_image_key &&
-        existingBook.cover_image_key !== objectKey
+        existingBook.cover_image_key !== objectKey &&
+        existingBook.cover_image_key.startsWith(expectedPrefix)
       ) {
         await coverStorageRepo.delete(existingBook.cover_image_key);
       }
@@ -106,7 +108,11 @@ export function createCoverService({
         () => LibraryErrors.coverNotFound("Book cover image not found")
       );
 
-      if (!book.cover_image_key) {
+      const expectedPrefix = `covers/${bookId}/`;
+      if (
+        !book.cover_image_key ||
+        !book.cover_image_key.startsWith(expectedPrefix)
+      ) {
         throw LibraryErrors.coverNotFound("Book cover image not found");
       }
 

@@ -6,6 +6,9 @@ export const DEFAULT_ALLOWED_ORIGINS: ReadonlyArray<string> = [
   "https://pustaka.hendrasadewa.com",
   "https://labs.hendrasadewa.com",
   "https://hendrasadewa.com",
+];
+
+export const DEV_LOCALHOST_ORIGINS: ReadonlyArray<string> = [
   "http://localhost:3000",
   "http://localhost:3001",
   "http://localhost:3002",
@@ -42,25 +45,39 @@ export function buildAllowedOriginsSet(params: {
   registeredOrigins?: Iterable<string>;
   envAllowedOrigins?: string;
   authWebUrl?: string;
+  allowLocalhost?: boolean;
 }): Set<string> {
   const allowed = new Set<string>(DEFAULT_ALLOWED_ORIGINS);
+  if (params.allowLocalhost) {
+    for (const origin of DEV_LOCALHOST_ORIGINS) {
+      allowed.add(origin);
+    }
+  }
 
   if (params.authWebUrl) {
     try {
-      allowed.add(new URL(params.authWebUrl).origin);
+      const origin = new URL(params.authWebUrl).origin;
+      if (params.allowLocalhost || !isLocalhostOrigin(origin)) {
+        allowed.add(origin);
+      }
     } catch {
       // Ignore invalid AUTH_WEB_URL
     }
   }
 
   for (const origin of parseAllowedOriginsEnv(params.envAllowedOrigins)) {
-    allowed.add(origin);
+    if (params.allowLocalhost || !isLocalhostOrigin(origin)) {
+      allowed.add(origin);
+    }
   }
 
   if (params.registeredOrigins) {
     for (const origin of params.registeredOrigins) {
       try {
-        allowed.add(new URL(origin).origin);
+        const parsed = new URL(origin).origin;
+        if (params.allowLocalhost || !isLocalhostOrigin(parsed)) {
+          allowed.add(parsed);
+        }
       } catch {
         // Ignore invalid origin entries
       }
@@ -77,6 +94,7 @@ export function isOriginAllowed(
 ): boolean {
   if (!origin) return false;
   const normalized = origin.trim().replace(/\/+$/, "");
+  if (!allowLocalhost && isLocalhostOrigin(normalized)) return false;
   if (allowedSet.has(normalized)) return true;
   if (allowLocalhost && isLocalhostOrigin(normalized)) return true;
   return false;
@@ -84,17 +102,24 @@ export function isOriginAllowed(
 
 export function isAuthWebOrigin(
   origin: string | undefined,
-  authWebUrl?: string
+  authWebUrl?: string,
+  allowLocalhost = false
 ): boolean {
   if (!origin) return false;
   const normalized = origin.trim().replace(/\/+$/, "");
+  if (!allowLocalhost && isLocalhostOrigin(normalized)) return false;
   const allowedPortalOrigins = new Set<string>([
     new URL(DEFAULT_AUTH_WEB_URL).origin,
-    "http://localhost:3003",
   ]);
+  if (allowLocalhost) {
+    allowedPortalOrigins.add("http://localhost:3003");
+  }
   if (authWebUrl) {
     try {
-      allowedPortalOrigins.add(new URL(authWebUrl).origin);
+      const parsed = new URL(authWebUrl).origin;
+      if (allowLocalhost || !isLocalhostOrigin(parsed)) {
+        allowedPortalOrigins.add(parsed);
+      }
     } catch {
       // Ignore invalid URL
     }

@@ -100,6 +100,14 @@ export const DEFAULT_ROLES: ReadonlyArray<{
   name: string;
   description: string;
 }> = [
+  // Niwa Account (IdP Platform) roles
+  {
+    id: "auth-web:role-admin",
+    app_id: "auth-web",
+    name: "admin",
+    description:
+      "Central Identity Provider administrator with full privileges over apps, roles, permissions, and user accounts.",
+  },
   // Open-PO roles
   {
     id: "open-po:role-admin",
