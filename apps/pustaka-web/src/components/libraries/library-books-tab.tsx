@@ -26,6 +26,7 @@ import type {
 import { ApiError, apiClient } from "@/lib/api";
 import { useAuth } from "@/providers/auth-provider";
 import { useDebounce } from "@/hooks/use-debounce";
+import { compressImage } from "@niwa/media";
 import { useToast } from "@niwa/ui/hooks";
 import { BookCard } from "@/components/books/book-card";
 import { BookCover } from "@/components/books/book-cover";
@@ -262,8 +263,18 @@ export function LibraryBooksTab({
           );
 
       if (selectedCoverFile) {
+        const { file: compressedCover } = await compressImage(
+          selectedCoverFile,
+          {
+            maxSizeBytes: 1024 * 1024,
+            maxWidth: 1600,
+            maxHeight: 1600,
+            preferredFormat: "image/webp",
+            fallbackFormat: "image/jpeg",
+          }
+        );
         const formData = new FormData();
-        formData.append("cover", selectedCoverFile);
+        formData.append("cover", compressedCover);
         await apiClient.put(`/api/v1/books/${saved.book.id}/cover`, formData);
       }
 
@@ -694,7 +705,7 @@ export function LibraryBooksTab({
             <div className="space-y-1.5 rounded-[var(--radius-xl)] border border-border bg-surface-subtle/40 p-3.5">
               <label className="flex items-center gap-2 text-xs font-medium">
                 <ImagePlus className="h-4 w-4" />
-                Cover Image (optional, up to 10 MB)
+                Cover Image (optional, auto-compressed to WebP &lt; 1 MB)
               </label>
               <Input
                 type="file"

@@ -20,6 +20,7 @@ const nextConfig: NextConfig = {
     "@niwa/ui",
     "@niwa/auth",
     "@niwa/api-client",
+    "@niwa/media",
     "@niwa/pustaka-validators",
   ],
   async headers() {

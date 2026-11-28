@@ -1,0 +1,24 @@
+{
+  "name": "@niwa/media",
+  "version": "0.0.0",
+  "description": "Shared browser media utilities (client-side image compression and WebP conversion) for Niwa web applications",
+  "keywords": [
+    "niwa",
+    "media",
+    "image",
+    "webp",
+    "compression"
+  ],
+  "license": "ISC",
+  "author": "Hendra Sadewa <me@hendrasadewa.com>",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "packageManager": "pnpm@10.32.1",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

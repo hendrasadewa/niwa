@@ -90,6 +90,7 @@ jobs:
               - 'apps/pustaka-web/**'
               - 'packages/api-client/**'
               - 'packages/auth/**'
+              - 'packages/media/**'
               - 'packages/ui/**'
               - 'packages/validators/pustaka/**'
             blog_web:

@@ -25,6 +25,7 @@
     "@hookform/resolvers": "catalog:",
     "@niwa/api-client": "workspace:*",
     "@niwa/auth": "workspace:*",
+    "@niwa/media": "workspace:*",
     "@niwa/pustaka-validators": "workspace:*",
     "@niwa/ui": "workspace:*",
     "@tanstack/react-query": "catalog:",

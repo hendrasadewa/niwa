@@ -7,15 +7,13 @@ import type { AuthUser } from "../types/auth";
 import { createLibraryAccess } from "./library-access";
 
 const ALLOWED_IMAGE_MIME_TYPES: Record<string, string> = {
+  "image/webp": "webp",
   "image/jpeg": "jpg",
   "image/jpg": "jpg",
   "image/png": "png",
-  "image/webp": "webp",
-  "image/gif": "gif",
-  "image/avif": "avif",
 };
 
-const MAX_COVER_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_COVER_SIZE_BYTES = 1 * 1024 * 1024; // 1 MB
 
 export type CoverServiceDeps = {
   bookRepo: BookRepo;
@@ -40,7 +38,11 @@ export function createCoverService({
         fileBuffer: ArrayBuffer;
       },
       actor: AuthUser
-    ): Promise<{ book: BookRecord; cover_image_key: string }> {
+    ): Promise<{
+      book: BookRecord;
+      cover_image_key: string;
+      previousCoverKey: string | null;
+    }> {
       const existingBook = await bookRepo.findById(input.bookId);
       if (!existingBook) {
         throw LibraryErrors.bookNotFound();
@@ -90,13 +92,14 @@ export function createCoverService({
           cover_image_key: objectKey,
         },
         cover_image_key: objectKey,
+        previousCoverKey: existingBook.cover_image_key ?? null,
       };
     },
 
     async getCover(
       bookId: string,
       actor: AuthUser | null
-    ): Promise<{ object: R2ObjectBody; isPublic: boolean }> {
+    ): Promise<{ object: R2ObjectBody; isPublic: boolean; coverKey: string }> {
       const book = await bookRepo.findById(bookId);
       if (!book) {
         throw LibraryErrors.coverNotFound("Book cover image not found");
@@ -124,6 +127,7 @@ export function createCoverService({
       return {
         object,
         isPublic: library.visibility === "public",
+        coverKey: book.cover_image_key,
       };
     },
   };

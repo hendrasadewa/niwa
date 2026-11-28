@@ -14,6 +14,75 @@ export interface BookCoverProps {
   iconClassName?: string;
 }
 
+const MAX_CACHED_PRIVATE_COVERS = 200;
+const privateCoverUrlCache = new Map<string, string>();
+const privateCoverInFlight = new Map<string, Promise<string>>();
+
+function getCachedPrivateCoverUrl(cacheKey: string): string | null {
+  const existing = privateCoverUrlCache.get(cacheKey);
+  if (!existing) return null;
+  // Refresh LRU recency
+  privateCoverUrlCache.delete(cacheKey);
+  privateCoverUrlCache.set(cacheKey, existing);
+  return existing;
+}
+
+function setCachedPrivateCoverUrl(cacheKey: string, url: string) {
+  if (privateCoverUrlCache.has(cacheKey)) {
+    privateCoverUrlCache.delete(cacheKey);
+  }
+  privateCoverUrlCache.set(cacheKey, url);
+
+  if (privateCoverUrlCache.size > MAX_CACHED_PRIVATE_COVERS) {
+    const oldestKey = privateCoverUrlCache.keys().next().value;
+    if (oldestKey) {
+      const oldestUrl = privateCoverUrlCache.get(oldestKey);
+      privateCoverUrlCache.delete(oldestKey);
+      if (oldestUrl) {
+        URL.revokeObjectURL(oldestUrl);
+      }
+    }
+  }
+}
+
+function fetchPrivateCoverBlobUrl(
+  bookId: string,
+  coverImageKey: string,
+  token: string
+): Promise<string> {
+  const cacheKey = `${bookId}:${coverImageKey}`;
+  const cached = getCachedPrivateCoverUrl(cacheKey);
+  if (cached) {
+    return Promise.resolve(cached);
+  }
+
+  const inFlight = privateCoverInFlight.get(cacheKey);
+  if (inFlight) {
+    return inFlight;
+  }
+
+  const promise = fetch(getBookCoverUrl(bookId, coverImageKey), {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+    .then((res) => {
+      if (!res.ok) throw new Error("Cover fetch failed");
+      return res.blob();
+    })
+    .then((blob) => {
+      const objectUrl = URL.createObjectURL(blob);
+      setCachedPrivateCoverUrl(cacheKey, objectUrl);
+      return objectUrl;
+    })
+    .finally(() => {
+      privateCoverInFlight.delete(cacheKey);
+    });
+
+  privateCoverInFlight.set(cacheKey, promise);
+  return promise;
+}
+
 export function BookCover({
   bookId,
   title,
@@ -23,6 +92,7 @@ export function BookCover({
   iconClassName,
 }: BookCoverProps) {
   const coverKey = `${bookId}:${coverImageKey ?? ""}:${isPrivate}`;
+  const privateCacheKey = coverImageKey ? `${bookId}:${coverImageKey}` : null;
   const [failedKey, setFailedKey] = React.useState<string | null>(null);
   const [authRetryKey, setAuthRetryKey] = React.useState<string | null>(null);
   const [blobState, setBlobState] = React.useState<{
@@ -31,9 +101,13 @@ export function BookCover({
   } | null>(null);
 
   const shouldUseAuthFetch = isPrivate || authRetryKey === coverKey;
+  const cachedBlobUrl =
+    shouldUseAuthFetch && privateCacheKey
+      ? (privateCoverUrlCache.get(privateCacheKey) ?? null)
+      : null;
 
   React.useEffect(() => {
-    if (!coverImageKey || !shouldUseAuthFetch) {
+    if (!coverImageKey || !shouldUseAuthFetch || cachedBlobUrl) {
       return;
     }
 
@@ -43,21 +117,12 @@ export function BookCover({
     }
 
     let cancelled = false;
-    let createdUrl: string | null = null;
 
-    fetch(getBookCoverUrl(bookId, coverImageKey), {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error("Cover fetch failed");
-        return res.blob();
-      })
-      .then((blob) => {
-        if (cancelled) return;
-        createdUrl = URL.createObjectURL(blob);
-        setBlobState({ key: coverKey, url: createdUrl });
+    fetchPrivateCoverBlobUrl(bookId, coverImageKey, token)
+      .then((objectUrl) => {
+        if (!cancelled) {
+          setBlobState({ key: coverKey, url: objectUrl });
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -67,14 +132,11 @@ export function BookCover({
 
     return () => {
       cancelled = true;
-      if (createdUrl) {
-        URL.revokeObjectURL(createdUrl);
-      }
     };
-  }, [bookId, coverImageKey, coverKey, shouldUseAuthFetch]);
+  }, [bookId, cachedBlobUrl, coverImageKey, coverKey, shouldUseAuthFetch]);
 
   const activeBlobUrl =
-    blobState && blobState.key === coverKey ? blobState.url : null;
+    cachedBlobUrl ?? (blobState && blobState.key === coverKey ? blobState.url : null);
 
   const imgSrc = shouldUseAuthFetch
     ? activeBlobUrl

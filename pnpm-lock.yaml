@@ -586,6 +586,9 @@ importers:
       '@niwa/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@niwa/media':
+        specifier: workspace:*
+        version: link:../../packages/media
       '@niwa/pustaka-validators':
         specifier: workspace:*
         version: link:../../packages/validators/pustaka
@@ -753,6 +756,12 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
+  packages/media:
+    devDependencies:
       typescript:
         specifier: 'catalog:'
         version: 5.9.3

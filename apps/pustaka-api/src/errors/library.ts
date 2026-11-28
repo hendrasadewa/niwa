@@ -175,7 +175,7 @@ export const LibraryErrors = {
       status: 400,
       error: "BadRequest",
       code: "PUSTAKA_COVER_TOO_LARGE",
-      message: "Cover image exceeds maximum size of 10MB",
+      message: "Cover image exceeds maximum size of 1MB",
     }),
 
   coverNotFound: (message = "Book cover image not found") =>
