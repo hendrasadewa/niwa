@@ -13,9 +13,14 @@ Load this reference when checking exact exports, brand tokens, or wiring Tailwin
 
 ### `@niwa/ui/components` (`packages/ui/src/components/index.ts`)
 - **Feedback & Status**: `Alert`, `Badge`, `EmptyState`, `Progress`, `Skeleton`, `Spinner`, `FullPageLoader`
-- **Layout & Navigation**: `BottomNav`, `BottomNavItem`, `BottomNavItemContent`, `bottomNavItemClasses`, `Card`, `Divider`, `PageHeader`
+- **Layout & Navigation**: `Card`, `Divider`, `PageHeader`
 - **Inputs & Controls**: `Button`, `Checkbox`, `CodeTextarea`, `ColorSchemeToggle`, `FormField`, `SelectInput`, `Switch`, `TextInput`, `PasswordInput`, `TextArea`
-- **Data & Chat**: `DataTable`, `ChatBubble`, `ChatComposer`, `ChatDateDivider`, `ChatThread`
+- **Data**: `DataTable`
+
+### `@niwa/ui/patterns` (`packages/ui/src/patterns/index.ts`)
+- **Mobile Navigation**: `BottomNav`, `BottomNavItem`, `BottomNavItemContent`, `bottomNavItemClasses`
+- **Chat**: `ChatBubble`, `ChatComposer`, `ChatDateDivider`, `ChatThread`
+*(All `@niwa/ui/patterns` exports are also re-exported from `@niwa/ui/components` for backwards compatibility.)*
 
 ### `@niwa/ui/primitives` (`packages/ui/src/primitives/index.ts`)
 - **Radix Compound Primitives**: `Dialog*`, `DropdownMenu*`, `Select*`, `Toast*`, `Toaster`

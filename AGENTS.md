@@ -117,7 +117,8 @@ pnpm deploy:<app>     # Deploy individual apps via Wrangler / OpenNext
    - When adding a new shared package or wiring an existing one into an app, update the `dorny/paths-filter` rules in `.github/workflows/deploy.yml` so changes to shared packages trigger dependent app deployments.
 6. **Workspace Skills (`.agents/skills/`)**:
    - **`niwa-api-architecture`** (`.agents/skills/niwa-api-architecture/SKILL.md`) — Layered Hono + Drizzle + D1 backend architecture.
-   - **`niwa-ui-design-system`** (`.agents/skills/niwa-ui-design-system/SKILL.md`) — `@niwa/ui` layers (`templates`, `components`, `primitives`, `tokens`), Tailwind CSS v4, brand themes, and `apps/labs` showcase conventions.
+   - **`niwa-ui-design-system`** (`.agents/skills/niwa-ui-design-system/SKILL.md`) — `@niwa/ui` layers (`templates`, `components`, `patterns`, `primitives`, `tokens`), Tailwind CSS v4, brand themes, and `apps/labs` showcase conventions.
+   - **`niwa-create-ui-component`** (`.agents/skills/niwa-create-ui-component/SKILL.md`) — Step-by-step workflow and templates for building new shared or app-local UI components using `@niwa/ui` tokens, semantic variants, Lucide icons, docs registration, and quality gates.
    - **`niwa-web-architecture`** (`.agents/skills/niwa-web-architecture/SKILL.md`) — Next.js 16 + OpenNext and Vite 8 + React Router v8 frontend wiring (`@niwa/auth`, `@niwa/api-client`, `@niwa/media`, Service Bindings).
    - **`niwa-new-product`** (`.agents/skills/niwa-new-product/SKILL.md`) — End-to-end checklist, port registry, and CI/CD templates for scaffolding new products.
    - **`niwa-create-ssr-app`** (`.agents/skills/niwa-create-ssr-app/SKILL.md`) — Step-by-step scaffolding for a new Next.js 16 + `@opennextjs/cloudflare` SSR web app.
