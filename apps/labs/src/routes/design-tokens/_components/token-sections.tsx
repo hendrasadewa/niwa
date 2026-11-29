@@ -28,13 +28,15 @@ import {
   TextInput,
 } from "@niwa/ui/components";
 import {
-  authAccentSwatches,
+  brandAccentPalettes,
+  brandOverrideContract,
+  brandThemes,
+  motionTokens,
   neutralSwatches,
-  niwaCoreSwatches,
-  preorderAccentSwatches,
   radiusTokens,
   semanticTokens,
   shadowTokens,
+  spacingScale,
   typographyScale,
   type NiwaBrand,
   type PaletteSwatch,
@@ -88,6 +90,11 @@ function SwatchCircle({
       />
       <span className="flex flex-col items-center leading-tight">
         <span className="text-xs font-semibold text-foreground">{swatch.name}</span>
+        {swatch.step && (
+          <span className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground/80">
+            {swatch.step}
+          </span>
+        )}
         <span className="font-mono text-[10px] text-muted-foreground mt-0.5">
           {isCopied ? "Copied!" : swatch.hex}
         </span>
@@ -105,89 +112,58 @@ export function PaletteSection({
   copiedKey: string | null;
   onCopy: (key: string, text: string) => void;
 }) {
+  const brandOrder: readonly NiwaBrand[] = ["niwa", "auth", "preorder", "toko"];
+
   return (
     <StudyCard index="01" title="Color Palette">
       <div className="space-y-6">
-        <div>
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-medium text-foreground">
-              Niwa Core — Botanical Sage
-            </span>
-            <span className="font-mono text-[11px] text-muted-foreground">
-              Click swatch to copy CSS var
-            </span>
-          </div>
-          <div className="grid grid-cols-5 gap-2 sm:gap-3">
-            {niwaCoreSwatches.map((swatch) => (
-              <SwatchCircle
-                key={swatch.cssVar}
-                swatch={swatch}
-                copiedKey={copiedKey}
-                onCopy={onCopy}
-              />
-            ))}
-          </div>
-        </div>
-
-        <div className="border-t border-border pt-5">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-medium text-foreground">
-              Auth Per-App Accent — Terracotta
-            </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-medium ${
-                brand === "auth"
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-surface-subtle text-muted-foreground"
-              }`}
+        {brandOrder.map((brandId, index) => {
+          const meta = brandThemes[brandId];
+          const swatches = brandAccentPalettes[brandId];
+          return (
+            <div
+              key={brandId}
+              className={index > 0 ? "border-t border-border pt-5" : undefined}
             >
-              data-brand=&quot;auth&quot;
-            </span>
-          </div>
-          <div className="grid grid-cols-5 gap-2 sm:gap-3">
-            {authAccentSwatches.map((swatch) => (
-              <SwatchCircle
-                key={swatch.cssVar}
-                swatch={swatch}
-                copiedKey={copiedKey}
-                onCopy={onCopy}
-              />
-            ))}
-          </div>
-        </div>
-
-        <div className="border-t border-border pt-5">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-medium text-foreground">
-              Preorder Per-App Accent — Waterlily Pink
-            </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-medium ${
-                brand === "preorder"
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-surface-subtle text-muted-foreground"
-              }`}
-            >
-              data-brand=&quot;preorder&quot;
-            </span>
-          </div>
-          <div className="grid grid-cols-5 gap-2 sm:gap-3">
-            {preorderAccentSwatches.map((swatch) => (
-              <SwatchCircle
-                key={swatch.cssVar}
-                swatch={swatch}
-                copiedKey={copiedKey}
-                onCopy={onCopy}
-              />
-            ))}
-          </div>
-        </div>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-foreground">
+                  {meta.label} — {meta.accentName}
+                </span>
+                {index === 0 ? (
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    Click swatch to copy CSS var
+                  </span>
+                ) : (
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-medium ${
+                      brand === brandId
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-surface-subtle text-muted-foreground"
+                    }`}
+                  >
+                    data-brand=&quot;{brandId}&quot;
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-5 gap-2 sm:gap-3">
+                {swatches.map((swatch) => (
+                  <SwatchCircle
+                    key={swatch.cssVar}
+                    swatch={swatch}
+                    copiedKey={copiedKey}
+                    onCopy={onCopy}
+                  />
+                ))}
+              </div>
+            </div>
+          );
+        })}
 
         <div className="border-t border-border pt-5">
           <div className="mb-3 text-xs font-medium text-foreground">
             Warm Paper &amp; Botanical Night Neutrals
           </div>
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {neutralSwatches.map((swatch) => {
               const isCopied = copiedKey === swatch.cssVar;
               return (
@@ -196,16 +172,16 @@ export function PaletteSection({
                   type="button"
                   onClick={() => onCopy(swatch.cssVar, `var(${swatch.cssVar})`)}
                   title={`${swatch.name} (${swatch.hex}) · ${swatch.role}`}
-                  className="group flex flex-col items-start gap-1.5 rounded-lg p-1 text-left focus-visible:outline-2 focus-visible:outline-ring cursor-pointer"
+                  className="group flex flex-col items-start gap-1.5 rounded-lg p-1.5 text-left focus-visible:outline-2 focus-visible:outline-ring cursor-pointer"
                 >
                   <span
                     className="h-8 w-full rounded-md border border-border transition-transform duration-150 group-hover:scale-[1.03]"
                     style={{ backgroundColor: `var(${swatch.cssVar})` }}
                   />
-                  <span className="text-[11px] font-medium text-foreground truncate w-full">
+                  <span className="text-[11px] font-medium text-foreground leading-tight">
                     {swatch.name}
                   </span>
-                  <span className="font-mono text-[9px] text-muted-foreground">
+                  <span className="font-mono text-[10px] text-muted-foreground">
                     {isCopied ? "Copied!" : swatch.hex}
                   </span>
                 </button>
@@ -282,6 +258,9 @@ export function TypographySection() {
                 </span>
               </div>
               <p className={`text-foreground ${item.className}`}>{item.sample}</p>
+              {item.note && (
+                <p className="text-[11px] text-muted-foreground">{item.note}</p>
+              )}
             </div>
           ))}
         </div>
@@ -306,7 +285,7 @@ export function ButtonsSection() {
             Secondary
           </Button>
           <Button variant="soft" size="md">
-            Soft Tint
+            Soft
           </Button>
           <Button variant="ghost" size="md">
             Ghost
@@ -776,8 +755,33 @@ export function SemanticReferenceSection({
   onCopy: (key: string, text: string) => void;
 }) {
   return (
-    <StudyCard index="11" title="Semantic Tokens, Radii & Elevation" className="lg:col-span-2">
+    <StudyCard index="11" title="Semantic Tokens, Radii, Elevation, Motion & Spacing" className="lg:col-span-2">
       <div className="space-y-8">
+        {/* Brand Override Contract & Danger Disambiguation */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-[var(--radius-xl)] border border-border bg-surface-muted/50 p-4 space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              Brand Override Contract
+            </h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Per-app <code className="font-mono text-foreground">data-brand</code> scopes override only{" "}
+              <strong className="font-semibold text-foreground">
+                {brandOverrideContract.overridden.length} accent tokens
+              </strong>{" "}
+              (<code className="font-mono text-[11px] text-foreground">{brandOverrideContract.overridden.join(", ")}</code>).
+              Neutrals, borders, status colors, typography, radii, and shadows stay identical across all 4 brands.
+            </p>
+          </div>
+          <div className="rounded-[var(--radius-xl)] border border-danger-border/70 bg-danger-soft/60 p-4 space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-danger-foreground">
+              Brand Accent vs. Danger Disambiguation
+            </h3>
+            <p className="text-xs text-danger-foreground/90 leading-relaxed">
+              {brandOverrideContract.dangerDisambiguation}
+            </p>
+          </div>
+        </div>
+
         {/* Semantic token table */}
         <div className="overflow-x-auto rounded-[var(--radius-xl)] border border-border">
           <table className="w-full border-collapse text-left text-xs">
@@ -786,6 +790,7 @@ export function SemanticReferenceSection({
                 <th className="px-4 py-3 font-semibold">Token</th>
                 <th className="px-4 py-3 font-semibold">Live</th>
                 <th className="px-4 py-3 font-semibold">Tailwind v4</th>
+                <th className="px-4 py-3 font-semibold">Primitive Map (L / D)</th>
                 <th className="px-4 py-3 font-semibold">Light / Dark</th>
                 <th className="px-4 py-3 font-semibold">Usage</th>
               </tr>
@@ -797,17 +802,37 @@ export function SemanticReferenceSection({
                     ? token.authLightHex
                     : brand === "preorder" && token.preorderLightHex
                       ? token.preorderLightHex
-                      : token.lightHex;
+                      : brand === "toko" && token.tokoLightHex
+                        ? token.tokoLightHex
+                        : token.lightHex;
                 const darkVal =
                   brand === "auth" && token.authDarkHex
                     ? token.authDarkHex
                     : brand === "preorder" && token.preorderDarkHex
                       ? token.preorderDarkHex
-                      : token.darkHex;
+                      : brand === "toko" && token.tokoDarkHex
+                        ? token.tokoDarkHex
+                        : token.darkHex;
+                const primLight =
+                  brand === "auth" && token.authPrimitiveLight
+                    ? token.authPrimitiveLight
+                    : brand === "preorder" && token.preorderPrimitiveLight
+                      ? token.preorderPrimitiveLight
+                      : brand === "toko" && token.tokoPrimitiveLight
+                        ? token.tokoPrimitiveLight
+                        : token.primitiveLight;
+                const primDark =
+                  brand === "auth" && token.authPrimitiveDark
+                    ? token.authPrimitiveDark
+                    : brand === "preorder" && token.preorderPrimitiveDark
+                      ? token.preorderPrimitiveDark
+                      : brand === "toko" && token.tokoPrimitiveDark
+                        ? token.tokoPrimitiveDark
+                        : token.primitiveDark;
                 const isCopied = copiedKey === `sem-${token.cssVar}`;
                 return (
                   <tr key={token.cssVar} className="hover:bg-surface-muted/40">
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => onCopy(`sem-${token.cssVar}`, `var(${token.cssVar})`)}
@@ -815,6 +840,11 @@ export function SemanticReferenceSection({
                       >
                         {isCopied ? "Copied!" : token.cssVar}
                       </button>
+                      {token.brandOverridden && (
+                        <span className="ml-2 rounded-full bg-primary-soft px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-primary-soft-foreground">
+                          brand
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <span
@@ -822,10 +852,13 @@ export function SemanticReferenceSection({
                         style={{ backgroundColor: `var(${token.cssVar})` }}
                       />
                     </td>
-                    <td className="px-4 py-3 font-mono text-muted-foreground">
+                    <td className="px-4 py-3 font-mono text-muted-foreground whitespace-nowrap">
                       {token.tailwindClass}
                     </td>
-                    <td className="px-4 py-3 font-mono text-muted-foreground whitespace-nowrap">
+                    <td className="px-4 py-3 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                      {primLight} / {primDark}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-muted-foreground whitespace-nowrap tabular-nums">
                       {lightVal} / {darkVal}
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">{token.usage}</td>
@@ -849,7 +882,7 @@ export function SemanticReferenceSection({
                   className="flex flex-col items-center gap-2 rounded-[var(--radius-lg)] border border-border bg-surface-muted/50 p-3 text-center"
                 >
                   <div
-                    className="h-10 w-14 border-2 border-primary bg-primary-soft"
+                    className="h-16 w-24 border-2 border-primary bg-primary-soft"
                     style={{ borderRadius: `var(${r.cssVar})` }}
                   />
                   <div className="font-mono text-[11px] font-semibold text-foreground">
@@ -863,7 +896,7 @@ export function SemanticReferenceSection({
 
           <div>
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Elevation Shadows
+              Elevation &amp; Dark Mode Surface Stepping
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {shadowTokens.map((s) => (
@@ -875,9 +908,12 @@ export function SemanticReferenceSection({
                   <div className="font-serif text-base font-medium text-foreground">
                     {s.name}
                   </div>
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <div className="font-mono text-[10px] text-primary">{s.cssVar}</div>
                     <p className="text-[11px] text-muted-foreground">{s.usage}</p>
+                    <p className="text-[10px] text-muted-foreground/85 border-t border-border/60 pt-1.5">
+                      {s.darkBehavior}
+                    </p>
                   </div>
                 </div>
               ))}
@@ -885,20 +921,69 @@ export function SemanticReferenceSection({
           </div>
         </div>
 
-        {/* Side-by-side Brand x Mode Scoped Preview */}
+        {/* Motion & Spacing Scale */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div>
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              Motion Tokens
+            </h3>
+            <div className="divide-y divide-border rounded-[var(--radius-xl)] border border-border bg-surface-muted/40">
+              {motionTokens.map((m) => (
+                <div key={m.cssVar} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 text-xs">
+                  <div>
+                    <span className="font-semibold text-foreground">{m.name}</span>{" "}
+                    <code className="font-mono text-[11px] text-primary">{m.cssVar}</code>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">{m.usage}</p>
+                  </div>
+                  <code className="font-mono text-[11px] text-muted-foreground">{m.value}</code>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              Spacing Scale (4px Base Grid)
+            </h3>
+            <div className="divide-y divide-border rounded-[var(--radius-xl)] border border-border bg-surface-muted/40">
+              {spacingScale.map((sp) => (
+                <div key={sp.step} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="font-mono text-[11px] font-semibold text-foreground w-8 shrink-0 tabular-nums">
+                      {sp.px}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="h-2.5 rounded-full bg-primary/70 shrink-0"
+                      style={{ width: sp.rem }}
+                    />
+                    <span className="text-[11px] text-muted-foreground truncate">{sp.usage}</span>
+                  </div>
+                  <code className="font-mono text-[10px] text-muted-foreground shrink-0">
+                    {sp.tailwind}
+                  </code>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Side-by-side Brand x Mode Scoped Preview (4 brands x 2 schemes) */}
         <div>
           <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Scoped Theme Matrix (Niwa Sage · Auth Terracotta · Preorder Waterlily × Light / Dark)
+            Scoped Theme Matrix (Niwa Sage · Auth Terracotta · Preorder Waterlily · Toko Aizome × Light / Dark)
           </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {(
               [
                 { label: "Niwa · Light", theme: "light", brandAttr: undefined },
                 { label: "Auth · Light", theme: "light", brandAttr: "auth" },
                 { label: "Preorder · Light", theme: "light", brandAttr: "preorder" },
+                { label: "Toko · Light", theme: "light", brandAttr: "toko" },
                 { label: "Niwa · Dark", theme: "dark", brandAttr: undefined },
                 { label: "Auth · Dark", theme: "dark", brandAttr: "auth" },
                 { label: "Preorder · Dark", theme: "dark", brandAttr: "preorder" },
+                { label: "Toko · Dark", theme: "dark", brandAttr: "toko" },
               ] as const
             ).map((cell) => (
               <div
@@ -945,9 +1030,12 @@ export function SharedComponentsSection() {
 
   const sampleColumns = ["App", "Brand Scope", "Accent", "Status"];
   const sampleRows = [
+    ["web", "default", "Botanical Sage", "Live"],
     ["pustaka-web", "default", "Botanical Sage", "Live"],
+    ["blog-web", "default", "Botanical Sage", "Live"],
     ["auth-web", 'data-brand="auth"', "Terracotta", "Live"],
     ["open-po-webapp", 'data-brand="preorder"', "Waterlily Pink", "Live"],
+    ["toko-web", 'data-brand="toko"', "Aizome Indigo", "Live"],
     ["labs", "default", "Botanical Sage", "Live"],
   ];
 
@@ -1085,11 +1173,11 @@ export function SharedComponentsSection() {
         <Divider label="surfaces, data & states" />
 
         {/* Card, DataTable, Skeleton & EmptyState */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="space-y-6">
           <Card
             title="Card & DataTable"
             description="Structured elevated card with sticky-header tabular output."
-            actions={<Badge variant="primary" mono>4 apps</Badge>}
+            actions={<Badge variant="primary" mono>{sampleRows.length} apps</Badge>}
             contentClassName="p-4"
           >
             <DataTable
@@ -1107,7 +1195,7 @@ export function SharedComponentsSection() {
             />
           </Card>
 
-          <div className="space-y-4 flex flex-col justify-between">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card
               title="Skeleton Loading"
               description="Warm pulsing placeholders built with @niwa/ui Skeleton."

@@ -103,17 +103,11 @@ export default function DesignTokensPage() {
               <div
                 role="group"
                 aria-label="Brand accent preview"
-                className="inline-flex items-center rounded-full border border-border bg-surface p-1 shadow-[var(--shadow-card)]"
+                className="inline-flex flex-wrap items-center rounded-full border border-border bg-surface p-1 shadow-[var(--shadow-card)]"
               >
-                {(["niwa", "auth", "preorder"] as const).map((id) => {
+                {(["niwa", "auth", "preorder", "toko"] as const).map((id) => {
                   const item = brandThemes[id];
                   const active = brand === id;
-                  const dotColor =
-                    id === "auth"
-                      ? "#B85535"
-                      : id === "preorder"
-                        ? "#D48C9E"
-                        : "#6B7F6E";
                   return (
                     <button
                       key={id}
@@ -130,7 +124,7 @@ export default function DesignTokensPage() {
                         aria-hidden="true"
                         className="h-2 w-2 rounded-full"
                         style={{
-                          backgroundColor: active ? "currentColor" : dotColor,
+                          backgroundColor: active ? "currentColor" : item.swatchHex,
                         }}
                       />
                       <span>
@@ -161,6 +155,8 @@ export default function DesignTokensPage() {
                 <code className="font-mono text-xs text-foreground">auth</code>,{" "}
                 <strong className="font-semibold text-foreground">Waterlily Pink</strong>{" "}
                 for <code className="font-mono text-xs text-foreground">preorder</code>,{" "}
+                <strong className="font-semibold text-foreground">Aizome Indigo</strong>{" "}
+                for <code className="font-mono text-xs text-foreground">toko</code>,{" "}
                 <span className="font-serif italic text-foreground">Playfair Display</span>{" "}
                 headings, and Open Sans UI copy.
               </>
