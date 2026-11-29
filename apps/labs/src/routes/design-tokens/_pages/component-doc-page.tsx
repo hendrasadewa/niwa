@@ -41,7 +41,9 @@ export default function ComponentDocPage() {
         description={doc.purpose}
       />
 
-      <CodeSnippet code={`import { ${doc.exports.join(", ")} } from "@niwa/ui/components";`} />
+      <CodeSnippet
+        code={`import { ${doc.exports.join(", ")} } from "@niwa/ui/${doc.group}";`}
+      />
 
       <DocSection title="Preview" description="Live @niwa/ui components. Switch brand and theme from the top bar.">
         <PreviewSurface>

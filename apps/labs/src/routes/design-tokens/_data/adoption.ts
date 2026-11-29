@@ -68,6 +68,32 @@ export interface ChangelogEntry {
 
 export const designSystemChangelog: readonly ChangelogEntry[] = [
   {
+    title: "Automated quality gates & governance",
+    kind: "non-breaking",
+    items: [
+      "Added WCAG AA contrast check across all 4 brands × 2 schemes (scripts/check-contrast.mjs).",
+      "Added raw-hex and primitive-token lint across components, patterns, primitives, and templates (scripts/check-no-raw-hex.mjs).",
+      "Wired token freshness, contrast, and hex lint into @niwa/ui test, and added packages/ui/CHANGELOG.md.",
+    ],
+  },
+  {
+    title: "Dedicated @niwa/ui/patterns subpath export",
+    kind: "non-breaking",
+    items: [
+      "Added @niwa/ui/patterns for app-flavored composites (BottomNav, ChatThread, ChatBubble, ChatDateDivider, ChatComposer).",
+      "Kept backwards-compatible re-exports in @niwa/ui/components so existing consumers continue working without changes.",
+    ],
+  },
+  {
+    title: "Variant consistency, Lucide icons & reduced-motion guard",
+    kind: "non-breaking",
+    items: [
+      'Added variant="danger" to Alert (keeping "error" as a non-breaking alias) to align with Button and Badge.',
+      "Replaced Unicode/text glyphs in Alert with Lucide icons inheriting high-contrast status foreground colors.",
+      "Guarded Skeleton's pulse animation with motion-safe:animate-pulse.",
+    ],
+  },
+  {
     title: "Multi-route documentation site",
     kind: "non-breaking",
     items: [

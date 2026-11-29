@@ -11,14 +11,8 @@ import {
 import {
   Alert,
   Badge,
-  BottomNav,
-  BottomNavItem,
   Button,
   Card,
-  ChatBubble,
-  ChatComposer,
-  ChatDateDivider,
-  ChatThread,
   Checkbox,
   CodeTextarea,
   ColorSchemeToggle,
@@ -36,6 +30,14 @@ import {
   TextArea,
   TextInput,
 } from "@niwa/ui/components";
+import {
+  BottomNav,
+  BottomNavItem,
+  ChatBubble,
+  ChatComposer,
+  ChatDateDivider,
+  ChatThread,
+} from "@niwa/ui/patterns";
 import { PreviewRow } from "./doc-blocks";
 
 export function ButtonPreview() {
@@ -342,7 +344,7 @@ export function AlertPreview() {
       <Alert variant="success">Profile and passkey settings synchronized.</Alert>
       <Alert variant="info">Pre-order batches close automatically when the quota is reached.</Alert>
       <Alert variant="warning">Quota is almost full — 2 items remaining in this batch.</Alert>
-      <Alert variant="error">Invalid credentials. Check your email and password.</Alert>
+      <Alert variant="danger">Invalid credentials. Check your email and password.</Alert>
       <Alert
         variant="info"
         action={

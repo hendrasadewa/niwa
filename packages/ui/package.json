@@ -10,6 +10,7 @@
   "author": "Hendra Sadewa <me@hendrasadewa.com>",
   "exports": {
     "./components": "./src/components/index.ts",
+    "./patterns": "./src/patterns/index.ts",
     "./primitives": "./src/primitives/index.ts",
     "./templates": "./src/templates/index.ts",
     "./hooks": "./src/hooks/index.ts",
@@ -23,8 +24,10 @@
   "scripts": {
     "tokens:generate": "node scripts/generate-tokens-css.mjs",
     "tokens:check": "node scripts/generate-tokens-css.mjs --check",
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "check:hex": "node scripts/check-no-raw-hex.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node scripts/generate-tokens-css.mjs --check && node scripts/check-contrast.mjs && node scripts/check-no-raw-hex.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "catalog:",

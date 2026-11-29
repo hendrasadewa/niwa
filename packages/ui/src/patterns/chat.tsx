@@ -1,8 +1,8 @@
 import type { HTMLAttributes, KeyboardEvent, ReactNode } from "react";
 import { Send, Square } from "lucide-react";
 import { cn } from "../utils/cn";
-import { Button } from "./button";
-import { TextArea } from "./textarea";
+import { Button } from "../components/button";
+import { TextArea } from "../components/textarea";
 
 export type ChatBubbleAlign = "left" | "right";
 export type ChatBubbleVariant = "default" | "soft" | "primary";

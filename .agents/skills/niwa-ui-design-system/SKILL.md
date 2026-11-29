@@ -21,6 +21,7 @@ All Niwa web apps share a single source-TypeScript UI library in `packages/ui` (
 | CSS design tokens, brand overrides, dark mode | `packages/ui/src/styles/tokens.css` (`@niwa/ui/styles/tokens.css`) |
 | Typed token metadata & color-scheme helpers | `packages/ui/src/tokens/index.ts` (`@niwa/ui/tokens`) |
 | Zero-Radix core UI components | `packages/ui/src/components/index.ts` (`@niwa/ui/components`) |
+| App-flavored interactive patterns (`BottomNav`, `Chat*`) | `packages/ui/src/patterns/index.ts` (`@niwa/ui/patterns`) |
 | Radix UI / compound interactive primitives | `packages/ui/src/primitives/index.ts` (`@niwa/ui/primitives`) |
 | Universal page & app shell templates | `packages/ui/src/templates/index.ts` (`@niwa/ui/templates`) |
 | Shared React hooks (`useToast`, `toast`) | `packages/ui/src/hooks/index.ts` (`@niwa/ui/hooks`) |
@@ -81,10 +82,17 @@ All Niwa web apps share a single source-TypeScript UI library in `packages/ui` (
 5. **Catalog dependencies**: Add any new third-party UI dependency to root `pnpm-workspace.yaml` `catalog:` and reference it as `"catalog:"` in `packages/ui/package.json`.
 6. **Showcase**: Add or update the demo in `apps/labs/src/routes/design-tokens/`.
 
-## 5. Verification Checklist
+## 5. Contribution & Governance Rules
+
+1. **Two-app rule for new tokens**: Add a new semantic token to `packages/ui/src/tokens/tokens.json` only when **2+ apps** need it; run `pnpm --filter @niwa/ui tokens:generate` to regenerate `tokens.css`.
+2. **Breaking-change discipline**: Renaming or removing any CSS variable, Tailwind token, subpath export, or component prop/variant is a **breaking change** — record it in `packages/ui/CHANGELOG.md` and bump semver accordingly.
+3. **Never change hex output silently**: Keep visual hex values stable unless explicitly approved.
+
+## 6. Verification Checklist
 
 Before finishing any `@niwa/ui` or frontend UI task:
-1. Run `pnpm --filter @niwa/ui typecheck`.
-2. Run `pnpm --filter @niwa/<app> typecheck` for every modified consumer app.
-3. Confirm no app-local `components/ui/*` duplicates were introduced and no hard-coded light-only colors break dark mode.
-4. Confirm `ColorSchemeToggle`, brand `data-brand` attribute, and mobile `BottomNav` / responsive spacing work cleanly in both light and dark themes.
+1. Run `pnpm --filter @niwa/ui test` (verifies `tokens.css` freshness, WCAG AA contrast across all 4 brands × 2 schemes, and zero raw hex / `--niwa-*` references in components).
+2. Run `pnpm --filter @niwa/ui typecheck`.
+3. Run `pnpm --filter @niwa/<app> typecheck` for every modified consumer app.
+4. Confirm no app-local `components/ui/*` duplicates were introduced and no hard-coded light-only colors break dark mode.
+5. Confirm `ColorSchemeToggle`, brand `data-brand` attribute, and mobile `BottomNav` / responsive spacing work cleanly in both light and dark themes.
