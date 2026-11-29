@@ -11,7 +11,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "border border-transparent bg-primary font-semibold text-primary-foreground shadow-[var(--shadow-card)] hover:bg-primary-hover",
+    "border border-transparent bg-primary font-semibold text-primary-foreground shadow-[var(--shadow-card)] hover:bg-primary-hover motion-safe:enabled:hover:-translate-y-0.5 motion-safe:enabled:active:translate-y-0",
   secondary:
     "border border-border-strong/80 bg-surface font-medium text-foreground shadow-[var(--shadow-card)] hover:bg-surface-muted",
   soft:
@@ -40,7 +40,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        "inline-flex items-center justify-center gap-2 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 disabled:cursor-not-allowed",
+        "inline-flex items-center justify-center gap-2 niwa-btn-motion motion-safe:enabled:active:scale-[0.97] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 disabled:cursor-not-allowed",
         variantClasses[variant],
         sizeClasses[size],
         className

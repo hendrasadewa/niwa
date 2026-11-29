@@ -27,7 +27,7 @@
     "check:contrast": "node scripts/check-contrast.mjs",
     "check:hex": "node scripts/check-no-raw-hex.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/generate-tokens-css.mjs --check && node scripts/check-contrast.mjs && node scripts/check-no-raw-hex.mjs"
+    "test": "node scripts/generate-tokens-css.mjs --check && node scripts/check-contrast.mjs && node scripts/check-no-raw-hex.mjs && node --test scripts/spring-solver.test.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "catalog:",

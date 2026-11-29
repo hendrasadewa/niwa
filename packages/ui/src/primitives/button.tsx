@@ -4,12 +4,12 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../utils/cn";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 cursor-pointer",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium niwa-btn-motion motion-safe:active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 cursor-pointer",
   {
     variants: {
       variant: {
         default:
-          "bg-primary font-semibold text-primary-foreground shadow-[var(--shadow-card)] hover:bg-primary-hover",
+          "bg-primary font-semibold text-primary-foreground shadow-[var(--shadow-card)] hover:bg-primary-hover motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0",
         destructive:
           "border border-danger-border bg-danger-soft text-danger-foreground hover:opacity-90",
         outline:

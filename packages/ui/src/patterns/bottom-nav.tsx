@@ -46,7 +46,7 @@ export function BottomNav({
 
 export function bottomNavItemClasses(active = false, className?: string) {
   return cn(
-    "relative flex min-h-13 min-w-0 flex-col items-center justify-center gap-1 rounded-[var(--radius-xl)] px-1.5 py-2 text-[11px] leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-ring cursor-pointer select-none",
+    "relative flex min-h-13 min-w-0 flex-col items-center justify-center gap-1 rounded-[var(--radius-xl)] px-1.5 py-2 text-[11px] leading-tight niwa-btn-motion motion-safe:active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-ring cursor-pointer select-none",
     active
       ? "bg-primary-soft/75 font-semibold text-primary"
       : "font-medium text-muted-foreground hover:bg-surface-subtle/70 hover:text-foreground",
@@ -64,14 +64,20 @@ export interface BottomNavItemContentProps {
 export function BottomNavItemContent({
   icon,
   label,
+  active = false,
   badge,
 }: BottomNavItemContentProps) {
   return (
     <>
-      <span className="relative flex h-5 w-5 shrink-0 items-center justify-center">
+      <span
+        className={cn(
+          "relative flex h-5 w-5 shrink-0 items-center justify-center niwa-btn-motion",
+          active && "motion-safe:-translate-y-0.5"
+        )}
+      >
         {icon}
         {badge !== undefined && badge !== null && badge !== false && (
-          <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground shadow-[var(--shadow-card)]">
+          <span className="niwa-badge-pop absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground shadow-[var(--shadow-card)]">
             {badge}
           </span>
         )}

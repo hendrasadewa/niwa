@@ -6,6 +6,7 @@ export interface CardProps {
   description?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
+  interactive?: boolean;
   className?: string;
   contentClassName?: string;
 }
@@ -15,6 +16,7 @@ export function Card({
   description,
   actions,
   children,
+  interactive = false,
   className,
   contentClassName,
 }: CardProps) {
@@ -22,6 +24,8 @@ export function Card({
     <section
       className={cn(
         "rounded-[var(--radius-2xl)] border border-border bg-surface shadow-[var(--shadow-card)]",
+        interactive &&
+          "niwa-card-interactive motion-safe:hover:-translate-y-0.5 hover:border-border-strong/70 hover:shadow-[var(--shadow-elevated)]",
         className
       )}
     >

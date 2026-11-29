@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { ArrowLeft, Sprout } from "lucide-react";
 import { ColorSchemeToggle } from "@niwa/ui/components";
+import { Toaster } from "@niwa/ui/primitives";
 import {
   BrandLockup,
   SidebarNav,
@@ -18,12 +19,17 @@ import {
   resolveColorScheme,
   type ColorSchemePreference,
   type NiwaBrand,
+  type NiwaMotionScheme,
 } from "@niwa/ui/tokens";
 import { componentDocs } from "./_data/component-registry";
 import { DOCS_BASE, foundationTopics } from "./_data/navigation";
 import type { DocsContext } from "./_lib/docs-context";
 
 const brandOrder: readonly NiwaBrand[] = ["niwa", "auth", "preorder", "toko"];
+const motionOrder: readonly { id: NiwaMotionScheme; label: string }[] = [
+  { id: "expressive", label: "Expressive" },
+  { id: "standard", label: "Standard" },
+];
 
 interface NavItem {
   to: string;
@@ -69,6 +75,7 @@ export default function DesignTokensLayout() {
   const currentPath = normalizePath(location.pathname);
 
   const [brand, setBrand] = useState<NiwaBrand>("niwa");
+  const [motionScheme, setMotionScheme] = useState<NiwaMotionScheme>("expressive");
   const [schemePref, setSchemePref] = useState<ColorSchemePreference>(() =>
     getStoredColorScheme()
   );
@@ -122,8 +129,25 @@ export default function DesignTokensLayout() {
   const resolvedScheme = resolveColorScheme(schemePref, systemDark);
   const activeBrand = brandThemes[brand];
 
+  // Sync active brand and motion scheme onto <html> so portaled Radix overlays & Toaster inherit them
+  useEffect(() => {
+    const root = document.documentElement;
+    if (activeBrand.dataBrandAttr) {
+      root.setAttribute("data-brand", activeBrand.dataBrandAttr);
+    } else {
+      root.removeAttribute("data-brand");
+    }
+    root.setAttribute("data-motion", motionScheme);
+    return () => {
+      root.removeAttribute("data-brand");
+      root.removeAttribute("data-motion");
+    };
+  }, [activeBrand.dataBrandAttr, motionScheme]);
+
   const context: DocsContext = {
     brand,
+    motionScheme,
+    setMotionScheme,
     schemePref,
     resolvedScheme,
     copiedKey,
@@ -145,7 +169,7 @@ export default function DesignTokensLayout() {
             type="button"
             aria-pressed={active}
             onClick={() => setBrand(id)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium niwa-btn-motion focus-visible:outline-2 focus-visible:outline-ring cursor-pointer ${
               active
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground"
@@ -163,8 +187,39 @@ export default function DesignTokensLayout() {
     </div>
   );
 
+  const motionSwitcher = (
+    <div
+      role="group"
+      aria-label="Motion scheme preview"
+      className="inline-flex items-center gap-0.5 rounded-full border border-border bg-surface p-1 shadow-[var(--shadow-card)]"
+    >
+      {motionOrder.map((item) => {
+        const active = motionScheme === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => setMotionScheme(item.id)}
+            className={`inline-flex items-center rounded-full px-3 py-1.5 text-xs font-medium niwa-btn-motion focus-visible:outline-2 focus-visible:outline-ring cursor-pointer ${
+              active
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
-    <div data-brand={activeBrand.dataBrandAttr} className="font-sans antialiased">
+    <div
+      data-brand={activeBrand.dataBrandAttr}
+      data-motion={motionScheme}
+      className="font-sans antialiased"
+    >
       <SidebarShell
         maxWidth="7xl"
         brand={
@@ -203,7 +258,10 @@ export default function DesignTokensLayout() {
         }
         topBar={
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {brandSwitcher}
+            <div className="flex flex-wrap items-center gap-2">
+              {brandSwitcher}
+              {motionSwitcher}
+            </div>
             <div className="hidden items-center gap-3 md:flex">
               <span className="font-mono text-[11px] text-muted-foreground">
                 theme: {resolvedScheme}
@@ -216,6 +274,7 @@ export default function DesignTokensLayout() {
       >
         <Outlet context={context} />
       </SidebarShell>
+      <Toaster />
     </div>
   );
 }

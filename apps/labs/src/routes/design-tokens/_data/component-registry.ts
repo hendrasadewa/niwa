@@ -217,7 +217,7 @@ export const componentDocs: readonly ComponentDoc[] = [
     a11yNotes: [
       "Pair spinners with visible or screen-reader text describing what is loading.",
       "Skeleton is aria-hidden; announce loading separately (e.g. aria-busy on the container).",
-      "Skeleton uses motion-safe:animate-pulse so reduced-motion users see a static placeholder.",
+      "Skeleton uses .niwa-skeleton-sheen (token-tinted sweep), which collapses to a static placeholder under prefers-reduced-motion.",
     ],
     apps: ["auth-web", "blog-web", "labs", "open-po-webapp", "pustaka-web", "toko-web"],
     primitiveCounterpart: "@niwa/ui/primitives re-exports this same Skeleton component.",
@@ -281,11 +281,12 @@ export const componentDocs: readonly ComponentDoc[] = [
       "Full-page layouts: use templates such as SettingsLayout or DetailSplitLayout.",
       "Nesting cards inside cards.",
     ],
-    states: ["default"],
+    states: ["default", "hover"],
     props: [
       { name: "title", type: "ReactNode", description: "Serif heading (18px)." },
       { name: "description", type: "ReactNode", description: "Muted supporting text." },
       { name: "actions", type: "ReactNode", description: "Right-aligned header slot." },
+      { name: "interactive", type: "boolean", default: "false", description: "Applies spring hover lift, border focus, and elevated shadow (.niwa-card-interactive)." },
       { name: "contentClassName", type: "string", default: '"p-6"', description: "Body padding override." },
       { name: "className", type: "string", description: "Outer section classes." },
     ],

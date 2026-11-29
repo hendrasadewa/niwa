@@ -67,37 +67,49 @@ export default function SellerLayout({
     setActiveStoreId,
   } = useAuth();
 
+  React.useEffect(() => {
+    document.documentElement.setAttribute("data-motion", "standard");
+    return () => {
+      document.documentElement.removeAttribute("data-motion");
+    };
+  }, []);
+
   if (isLoading || !isAuthenticated) {
     return (
-      <AuthGateCard
-        loading={isLoading}
-        icon={<StoreIcon className="h-5 w-5" />}
-        title="Seller Console Sign In"
-        description="Sign in with your Niwa account to manage your UMKM storefront, waves, and orders."
-        actions={
-          <>
-            <Button
-              onClick={() =>
-                loginWithSso(
-                  typeof window !== "undefined"
-                    ? window.location.href
-                    : undefined
-                )
-              }
-            >
-              Sign In
-            </Button>
-            <Button variant="outline" asChild>
-              <Link href="/">Back to Storefronts</Link>
-            </Button>
-          </>
-        }
-      />
+      <div data-motion="standard">
+        <AuthGateCard
+          loading={isLoading}
+          icon={<StoreIcon className="h-5 w-5" />}
+          title="Seller Console Sign In"
+          description="Sign in with your Niwa account to manage your UMKM storefront, waves, and orders."
+          actions={
+            <>
+              <Button
+                onClick={() =>
+                  loginWithSso(
+                    typeof window !== "undefined"
+                      ? window.location.href
+                      : undefined
+                  )
+                }
+              >
+                Sign In
+              </Button>
+              <Button variant="outline" asChild>
+                <Link href="/">Back to Storefronts</Link>
+              </Button>
+            </>
+          }
+        />
+      </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div
+      data-motion="standard"
+      className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8"
+    >
       <div className="flex flex-col gap-4 border-b border-border pb-5 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-3.5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-lg)] border border-border bg-primary-soft text-primary-soft-foreground shadow-[var(--shadow-card)]">

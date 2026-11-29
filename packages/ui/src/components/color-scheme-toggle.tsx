@@ -26,6 +26,7 @@ export function ColorSchemeToggle({
   const [preference, setPreference] = useState<ColorSchemePreference>(() =>
     getStoredColorScheme()
   );
+  const [animateIcon, setAnimateIcon] = useState(false);
   const [systemDark, setSystemDark] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     return window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -43,12 +44,14 @@ export function ColorSchemeToggle({
     const onStorage = (event: StorageEvent) => {
       if (event.key !== COLOR_SCHEME_STORAGE_KEY) return;
       const next = getStoredColorScheme();
+      setAnimateIcon(true);
       setPreference(next);
       applyColorScheme(next);
     };
     const onSchemeChange = (event: Event) => {
       const next = (event as CustomEvent<ColorSchemePreference>).detail;
       if (next === "system" || next === "light" || next === "dark") {
+        setAnimateIcon(true);
         setPreference(next);
       }
     };
@@ -61,7 +64,25 @@ export function ColorSchemeToggle({
   }, []);
 
   const handleSelect = useCallback((next: ColorSchemePreference) => {
+    setAnimateIcon(true);
     setPreference(next);
+    if (
+      typeof window !== "undefined" &&
+      typeof document !== "undefined" &&
+      "startViewTransition" in document &&
+      typeof document.startViewTransition === "function" &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      try {
+        const transition = document.startViewTransition(() => {
+          applyColorScheme(next);
+        });
+        transition?.finished?.catch(() => {});
+      } catch {
+        applyColorScheme(next);
+      }
+      return;
+    }
     applyColorScheme(next);
   }, []);
 
@@ -90,17 +111,25 @@ export function ColorSchemeToggle({
         title={`Theme: ${statusText}`}
         onClick={() => handleSelect(nextPreference)}
         className={cn(
-          "inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted-foreground shadow-[var(--shadow-card)] transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring cursor-pointer",
+          "inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted-foreground shadow-[var(--shadow-card)] niwa-btn-motion motion-safe:active:scale-[0.95] hover:bg-surface-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring cursor-pointer",
           className
         )}
       >
-        {preference === "system" ? (
-          <Monitor className="h-4 w-4" aria-hidden="true" />
-        ) : preference === "dark" ? (
-          <Moon className="h-4 w-4" aria-hidden="true" />
-        ) : (
-          <Sun className="h-4 w-4" aria-hidden="true" />
-        )}
+        <span
+          key={preference}
+          className={cn(
+            "inline-flex items-center justify-center",
+            animateIcon && "niwa-icon-swap"
+          )}
+        >
+          {preference === "system" ? (
+            <Monitor className="h-4 w-4" aria-hidden="true" />
+          ) : preference === "dark" ? (
+            <Moon className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <Sun className="h-4 w-4" aria-hidden="true" />
+          )}
+        </span>
       </button>
     );
   }
@@ -129,7 +158,7 @@ export function ColorSchemeToggle({
             aria-pressed={active}
             onClick={() => handleSelect(option.id)}
             className={cn(
-              "rounded-full px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring cursor-pointer",
+              "rounded-full px-3 py-1.5 text-xs font-medium niwa-btn-motion motion-safe:active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-ring cursor-pointer",
               active
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground"

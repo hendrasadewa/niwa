@@ -18,8 +18,9 @@ All Niwa web apps share a single source-TypeScript UI library in `packages/ui` (
 | What you need | Exact path |
 | :--- | :--- |
 | Package entrypoints & exports | `packages/ui/package.json` |
-| CSS design tokens, brand overrides, dark mode | `packages/ui/src/styles/tokens.css` (`@niwa/ui/styles/tokens.css`) |
-| Typed token metadata & color-scheme helpers | `packages/ui/src/tokens/index.ts` (`@niwa/ui/tokens`) |
+| CSS design tokens, brand overrides, dark mode, spring motion | `packages/ui/src/styles/tokens.css` (`@niwa/ui/styles/tokens.css`) |
+| Hand-authored motion keyframes & utilities | `packages/ui/src/styles/motion.css` (concatenated into `tokens.css`) |
+| Typed token metadata, color-scheme & motion helpers | `packages/ui/src/tokens/index.ts` (`@niwa/ui/tokens`) |
 | Zero-Radix core UI components | `packages/ui/src/components/index.ts` (`@niwa/ui/components`) |
 | App-flavored interactive patterns (`BottomNav`, `Chat*`) | `packages/ui/src/patterns/index.ts` (`@niwa/ui/patterns`) |
 | Radix UI / compound interactive primitives | `packages/ui/src/primitives/index.ts` (`@niwa/ui/primitives`) |
@@ -39,9 +40,9 @@ All Niwa web apps share a single source-TypeScript UI library in `packages/ui` (
    - `Alert`, `Badge`, `BottomNav`, `Button`, `Card`, `Chat*`, `Checkbox`, `CodeTextarea`, `ColorSchemeToggle`, `DataTable`, `Divider`, `EmptyState`, `FormField`, `PageHeader`, `Progress`, `SelectInput`, `Skeleton`, `Spinner`/`FullPageLoader`, `Switch`, `TextInput`/`PasswordInput`, `TextArea`.
 3. **`@niwa/ui/primitives`** — Use when you need accessible Radix UI or `react-hook-form` compound widgets:
    - `Dialog`, `DropdownMenu`, `Select`, `Form` (`FormField`, `FormItem`, `FormLabel`, `FormControl`, `FormMessage`), `Table`, `Toast`/`Toaster`, plus Radix-compatible `Button`, `Badge`, `Card`, `Input`, `Label`, `Textarea`.
-4. **`@niwa/ui/tokens`** & **`@niwa/ui/styles/tokens.css`** — Semantic colors, brand palettes, and `getStoredColorScheme` / `resolveColorScheme` / `applyColorScheme`.
+4. **`@niwa/ui/tokens`** & **`@niwa/ui/styles/tokens.css`** — Semantic colors, brand palettes, 6 CSS `linear()` spring motion tokens (`expressive` & `standard`), and `getStoredColorScheme` / `resolveColorScheme` / `applyColorScheme` / `getStoredMotionScheme` / `applyMotionScheme`.
 
-> Read [references/catalog.md](./references/catalog.md) for the full export inventory, brand palette table, and copy-pasteable CSS/theming setup.
+> Read [references/catalog.md](./references/catalog.md) for the full export inventory, brand palette table, spring motion token specs, and copy-pasteable CSS/theming setup.
 
 ## 3. Non-Negotiable UI Rules
 
@@ -62,11 +63,19 @@ All Niwa web apps share a single source-TypeScript UI library in `packages/ui` (
    - `data-brand="preorder"` (Waterlily Pink `#D48C9E`): `open-po-webapp`.
    - `data-brand="toko"` (Aizome Indigo `#587496`): `toko-web`.
    - Apply `data-brand="<brand>"` on `<html>` (or a scoped container for previews).
-4. **Consistent chrome & UX conventions**:
+4. **Spring motion schemes via `data-motion` (Spatial vs. Effects)**:
+   - `:root` defaults to **`expressive`** (warm botanical bounce on spatial transforms) for consumer, storefront, and editorial apps (`web`, `pustaka-web`, `blog-web`, `labs`, and storefront routes of `open-po-webapp` & `toko-web`).
+   - Apply **`data-motion="standard"`** (crisp, minimal-overshoot spatial springs) for utilitarian/auth/seller-admin surfaces (`apps/auth-web` on `<html>`, `apps/open-po-webapp` `/seller/*`, and `apps/toko-web` `/admin/*`).
+   - **Portal caveat**: Because Radix `Dialog`, `DropdownMenu`, `Select`, and root `<Toaster />` portal to `document.body`, route-scoped `"standard"` layouts (`/seller`, `/admin`) must also sync `document.documentElement.setAttribute("data-motion", "standard")` inside an unconditional `useEffect` (with `removeAttribute("data-motion")` cleanup on unmount), alongside `data-motion="standard"` on their SSR wrapper/early returns.
+   - **6 spring tokens** compiled to CSS `linear(...)` (`--spring-{fast|default|slow}-{spatial|effects}-{duration|ease}`) with Tailwind `@theme inline` bridges (`--ease-spring-{fast|default|slow}-{spatial|effects}`). Keep legacy `--duration-fast`, `--duration-normal`, and `--ease-calm` intact.
+   - **Spatial vs. Effects split**: Use **spatial** springs (`fastSpatial`, `defaultSpatial`, `slowSpatial`) strictly for position, scale, rotation, and layout movement; use critically damped **effects** springs (`fastEffects`, `defaultEffects`, `slowEffects`, zero overshoot) for opacity, colors, borders, shadows, overlay backdrops, and collapsing states (e.g. checkbox uncheck).
+   - **Motion utilities & props**: Use `.niwa-reveal` (with `--stagger-index` `0..8` × `40ms`), `.niwa-skeleton-sheen`, and `Card` `interactive` (`interactive?: boolean`, default `false`) instead of hand-rolled keyframe hex/timing hacks.
+   - **`prefers-reduced-motion: reduce`**: Automatically collapses spatial bounce to fast non-translating opacity fades (`120ms`/`150ms` `ease-out` with non-zero durations so Radix unmounts deterministically), disables `.niwa-skeleton-sheen`, and skips `document.startViewTransition()` in `ColorSchemeToggle`.
+5. **Consistent chrome & UX conventions**:
    - `ColorSchemeToggle` defaults to icon-only mode; avoid verbose segmented text pickers in headers.
    - Use `BottomNav` (from `@niwa/ui/components`) for primary mobile navigation in consumer/workspace apps instead of hidden hamburger menus.
    - Use the universal Niwa favicon assets from `packages/ui/src/assets/` across all web apps.
-5. **Keep the `labs` showcase & CI in sync**:
+6. **Keep the `labs` showcase & CI in sync**:
    - When adding a new brand theme, component, or template to `packages/ui`, add a corresponding example in `apps/labs/src/routes/design-tokens/`.
    - Because `packages/ui` is consumed as source TypeScript, any change to `packages/ui/**` triggers dependent web deployments via `.github/workflows/deploy.yml`.
 

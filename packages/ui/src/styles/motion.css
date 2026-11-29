@@ -1,0 +1,424 @@
+/* --------------------------------------------------------------------------
+   9. Expressive Spring Motion Keyframes & Utilities
+   Hand-authored CSS concatenated into tokens.css by scripts/generate-tokens-css.mjs
+   -------------------------------------------------------------------------- */
+
+@keyframes niwa-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes niwa-overlay-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes niwa-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes niwa-dialog-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+}
+
+@keyframes niwa-popover-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--niwa-popover-x, 0px), var(--niwa-popover-y, 0px), 0)
+      scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes niwa-popover-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(var(--niwa-popover-x, 0px), var(--niwa-popover-y, 0px), 0)
+      scale(0.97);
+  }
+}
+
+@keyframes niwa-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes niwa-toast-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0) scale(0.97);
+  }
+}
+
+@keyframes niwa-toast-swipe-out {
+  from {
+    opacity: 1;
+    transform: translateX(var(--radix-toast-swipe-end-x, 0px));
+  }
+  to {
+    opacity: 0;
+    transform: translateX(calc(100% + 1rem));
+  }
+}
+
+@keyframes niwa-reveal-transform {
+  from {
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes niwa-reveal-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes niwa-skeleton-sheen {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes niwa-icon-swap {
+  from {
+    opacity: 0;
+    transform: rotate(-18deg) scale(0.75);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes niwa-badge-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--spring-default-effects-duration);
+  animation-timing-function: var(--spring-default-effects-ease);
+}
+
+@layer components {
+  .niwa-dialog-overlay {
+    &[data-state="open"] {
+      animation: niwa-overlay-in var(--spring-default-effects-duration)
+        var(--spring-default-effects-ease) both;
+    }
+
+    &[data-state="closed"] {
+      animation: niwa-overlay-out var(--spring-fast-effects-duration)
+        var(--spring-fast-effects-ease) both;
+    }
+  }
+
+  .niwa-dialog-content {
+    &[data-state="open"] {
+      animation: niwa-dialog-in var(--spring-slow-spatial-duration)
+        var(--spring-slow-spatial-ease) both;
+    }
+
+    &[data-state="closed"] {
+      animation: niwa-dialog-out var(--spring-fast-effects-duration)
+        var(--spring-fast-effects-ease) both;
+    }
+  }
+
+  .niwa-popover-content {
+    --niwa-popover-x: 0px;
+    --niwa-popover-y: 0px;
+
+    &[data-side="bottom"] {
+      --niwa-popover-y: -4px;
+    }
+
+    &[data-side="top"] {
+      --niwa-popover-y: 4px;
+    }
+
+    &[data-side="right"] {
+      --niwa-popover-x: -4px;
+    }
+
+    &[data-side="left"] {
+      --niwa-popover-x: 4px;
+    }
+
+    &[data-state="open"] {
+      animation: niwa-popover-in var(--spring-default-spatial-duration)
+        var(--spring-default-spatial-ease) both;
+    }
+
+    &[data-state="closed"] {
+      animation: niwa-popover-out var(--spring-fast-effects-duration)
+        var(--spring-fast-effects-ease) both;
+    }
+  }
+
+  .niwa-toast {
+    transition:
+      color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+      background-color var(--spring-fast-effects-duration)
+        var(--spring-fast-effects-ease),
+      border-color var(--spring-fast-effects-duration)
+        var(--spring-fast-effects-ease);
+
+    &[data-state="open"] {
+      animation: niwa-toast-in var(--spring-default-spatial-duration)
+        var(--spring-default-spatial-ease) both;
+    }
+
+    &[data-state="closed"] {
+      animation: niwa-toast-out var(--spring-fast-effects-duration)
+        var(--spring-fast-effects-ease) both;
+    }
+
+    &[data-swipe="move"] {
+      animation: none;
+      transition: none;
+      transform: translateX(var(--radix-toast-swipe-move-x, 0px));
+    }
+
+    &[data-swipe="cancel"] {
+      animation: none;
+      transform: translateX(0);
+      transition: transform var(--spring-fast-spatial-duration)
+        var(--spring-fast-spatial-ease);
+    }
+
+    &[data-swipe="end"] {
+      animation: niwa-toast-swipe-out var(--spring-fast-effects-duration)
+        var(--spring-fast-effects-ease) both;
+    }
+  }
+
+  .niwa-reveal {
+    --niwa-reveal-delay: calc(clamp(0, var(--stagger-index, 0), 8) * 40ms);
+    animation-name: niwa-reveal-transform, niwa-reveal-fade;
+    animation-duration:
+      var(--spring-default-spatial-duration),
+      var(--spring-default-effects-duration);
+    animation-timing-function:
+      var(--spring-default-spatial-ease),
+      var(--spring-default-effects-ease);
+    animation-delay: var(--niwa-reveal-delay), var(--niwa-reveal-delay);
+    animation-fill-mode: both, both;
+  }
+
+  .niwa-skeleton-sheen {
+    background-color: var(--surface-subtle);
+    background-image: linear-gradient(
+      105deg,
+      var(--surface-subtle) 0%,
+      var(--surface-subtle) 35%,
+      color-mix(in oklch, var(--surface-subtle), var(--surface) 45%) 50%,
+      var(--surface-subtle) 65%,
+      var(--surface-subtle) 100%
+    );
+    background-size: 200% 100%;
+    animation: niwa-skeleton-sheen 1.8s var(--ease-calm) infinite;
+  }
+
+  .niwa-icon-swap {
+    animation: niwa-icon-swap var(--spring-fast-spatial-duration)
+      var(--spring-fast-spatial-ease) both;
+  }
+
+  .niwa-badge-pop {
+    animation: niwa-badge-pop var(--spring-fast-spatial-duration)
+      var(--spring-fast-spatial-ease) both;
+  }
+
+  .niwa-btn-motion {
+    transition:
+      transform var(--spring-fast-spatial-duration) var(--spring-fast-spatial-ease),
+      scale var(--spring-fast-spatial-duration) var(--spring-fast-spatial-ease),
+      translate var(--spring-fast-spatial-duration) var(--spring-fast-spatial-ease),
+      color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+      background-color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+      border-color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+      box-shadow var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+      opacity var(--spring-fast-effects-duration) var(--spring-fast-effects-ease);
+  }
+
+  .niwa-card-interactive {
+    transition:
+      transform var(--spring-default-spatial-duration) var(--spring-default-spatial-ease),
+      translate var(--spring-default-spatial-duration) var(--spring-default-spatial-ease),
+      border-color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+      box-shadow var(--spring-fast-effects-duration) var(--spring-fast-effects-ease);
+  }
+
+  .niwa-progress-fill {
+    transition: width var(--spring-slow-spatial-duration)
+      var(--spring-slow-spatial-ease);
+  }
+
+  .niwa-select-chevron {
+    transition:
+      transform var(--spring-fast-spatial-duration) var(--spring-fast-spatial-ease),
+      rotate var(--spring-fast-spatial-duration) var(--spring-fast-spatial-ease);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .niwa-dialog-content {
+      &[data-state="open"] {
+        animation: niwa-overlay-in var(--spring-fast-effects-duration)
+          var(--spring-fast-effects-ease) both;
+      }
+
+      &[data-state="closed"] {
+        animation: niwa-overlay-out var(--spring-fast-effects-duration)
+          var(--spring-fast-effects-ease) both;
+      }
+    }
+
+    .niwa-popover-content {
+      &[data-state="open"] {
+        animation: niwa-overlay-in var(--spring-fast-effects-duration)
+          var(--spring-fast-effects-ease) both;
+      }
+
+      &[data-state="closed"] {
+        animation: niwa-overlay-out var(--spring-fast-effects-duration)
+          var(--spring-fast-effects-ease) both;
+      }
+    }
+
+    .niwa-toast {
+      &[data-state="open"] {
+        animation: niwa-overlay-in var(--spring-default-effects-duration)
+          var(--spring-default-effects-ease) both;
+      }
+
+      &[data-state="closed"] {
+        animation: niwa-overlay-out var(--spring-fast-effects-duration)
+          var(--spring-fast-effects-ease) both;
+      }
+
+      &[data-swipe="move"],
+      &[data-swipe="cancel"] {
+        animation: none;
+      }
+
+      &[data-swipe="cancel"] {
+        transition: transform var(--spring-fast-effects-duration)
+          var(--spring-fast-effects-ease);
+      }
+
+      &[data-swipe="end"] {
+        animation: niwa-overlay-out var(--spring-fast-effects-duration)
+          var(--spring-fast-effects-ease) both;
+      }
+    }
+
+    .niwa-reveal {
+      animation-name: niwa-reveal-fade;
+      animation-duration: var(--spring-default-effects-duration);
+      animation-timing-function: var(--spring-default-effects-ease);
+      animation-delay: 0ms;
+      animation-fill-mode: both;
+    }
+
+    .niwa-skeleton-sheen {
+      animation: none;
+      background-image: none;
+    }
+
+    .niwa-icon-swap,
+    .niwa-badge-pop {
+      animation: niwa-overlay-in var(--spring-fast-effects-duration)
+        var(--spring-fast-effects-ease) both;
+    }
+
+    .niwa-btn-motion {
+      transition:
+        color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+        background-color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+        border-color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+        box-shadow var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+        opacity var(--spring-fast-effects-duration) var(--spring-fast-effects-ease);
+    }
+
+    .niwa-card-interactive {
+      transition:
+        border-color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+        box-shadow var(--spring-fast-effects-duration) var(--spring-fast-effects-ease);
+    }
+
+    .niwa-progress-fill {
+      transition: width var(--spring-fast-effects-duration)
+        var(--spring-fast-effects-ease);
+    }
+
+    .niwa-select-chevron {
+      transition:
+        transform var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+        rotate var(--spring-fast-effects-duration) var(--spring-fast-effects-ease);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

@@ -28,8 +28,8 @@
 
     @media (prefers-reduced-motion: no-preference) {
       transition:
-        background-color var(--duration-fast) var(--ease-calm),
-        border-color var(--duration-fast) var(--ease-calm);
+        background-color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+        border-color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease);
     }
 
     &::before {
@@ -41,7 +41,7 @@
       scale: 0;
 
       @media (prefers-reduced-motion: no-preference) {
-        transition: scale var(--duration-fast) var(--ease-calm);
+        transition: scale var(--spring-fast-effects-duration) var(--spring-fast-effects-ease);
       }
 
       @media (forced-colors: active) {
@@ -63,6 +63,10 @@
 
     &:is(:checked, :indeterminate)::before {
       scale: 1;
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition: scale var(--spring-fast-spatial-duration) var(--spring-fast-spatial-ease);
+      }
     }
 
     &:focus-visible {
@@ -81,6 +85,7 @@
     --switch-height: 1.625rem;
     --switch-thumb: 1.25rem;
     --switch-pad: 0.1875rem;
+    --switch-stretch: 0.25rem;
 
     appearance: none;
     position: relative;
@@ -97,8 +102,8 @@
 
     @media (prefers-reduced-motion: no-preference) {
       transition:
-        background-color var(--duration-fast) var(--ease-calm),
-        border-color var(--duration-fast) var(--ease-calm);
+        background-color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease),
+        border-color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease);
     }
 
     &::before {
@@ -111,11 +116,20 @@
       transform: translateX(var(--switch-pad));
 
       @media (prefers-reduced-motion: no-preference) {
-        transition: transform var(--duration-fast) var(--ease-calm);
+        transition:
+          transform var(--spring-fast-spatial-duration) var(--spring-fast-spatial-ease),
+          inline-size var(--spring-fast-spatial-duration) var(--spring-fast-spatial-ease),
+          background-color var(--spring-fast-effects-duration) var(--spring-fast-effects-ease);
       }
 
       @media (forced-colors: active) {
         background-color: CanvasText;
+      }
+    }
+
+    &:active:not(:disabled)::before {
+      @media (prefers-reduced-motion: no-preference) {
+        inline-size: calc(var(--switch-thumb) + var(--switch-stretch));
       }
     }
 
@@ -131,6 +145,18 @@
 
         @media (forced-colors: active) {
           background-color: HighlightText;
+        }
+      }
+
+      &:active:not(:disabled)::before {
+        @media (prefers-reduced-motion: no-preference) {
+          inline-size: calc(var(--switch-thumb) + var(--switch-stretch));
+          transform: translateX(
+            calc(
+              var(--switch-width) - var(--switch-thumb) - var(--switch-stretch) -
+                var(--switch-pad) - 2px
+            )
+          );
         }
       }
     }

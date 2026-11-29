@@ -29,7 +29,7 @@ export function Progress({
       {...props}
     >
       <div
-        className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
+        className="h-full rounded-full bg-primary niwa-progress-fill"
         style={{ width: `${percentage}%` }}
       />
     </div>

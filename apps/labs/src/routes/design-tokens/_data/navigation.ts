@@ -32,7 +32,8 @@ export const foundationTopics = [
   {
     slug: "motion",
     label: "Motion",
-    description: "Durations and a single calm easing curve, always guarded by reduced motion.",
+    description:
+      "Expressive and Standard spring physics tokens compiled to CSS linear() curves, with reduced-motion safeguards.",
   },
 ] as const;
 

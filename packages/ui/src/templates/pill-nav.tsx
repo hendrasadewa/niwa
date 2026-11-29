@@ -38,7 +38,7 @@ export function pillNavItemClasses(
   size: "sm" | "md" = "md"
 ) {
   return cn(
-    "inline-flex shrink-0 items-center gap-1.5 rounded-full font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring cursor-pointer select-none",
+    "inline-flex shrink-0 items-center gap-1.5 rounded-full font-medium niwa-btn-motion motion-safe:active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-ring cursor-pointer select-none",
     size === "sm" ? "px-3 py-1.5 text-xs" : "px-3.5 py-2 text-xs",
     active
       ? "bg-primary text-primary-foreground shadow-[var(--shadow-card)]"

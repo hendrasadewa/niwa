@@ -1,6 +1,36 @@
 import rawTokens from "./tokens.json";
+import {
+  DEFAULT_SPRING_SAMPLES,
+  computeSettlingDurationMs,
+  evaluateSpring,
+  evaluateSpringState,
+  sampleSpringCurve,
+  solveSpring,
+  type SpringSamplePoint,
+  type SpringSolveResult,
+} from "./spring-math";
+
+export {
+  DEFAULT_SPRING_SAMPLES,
+  computeSettlingDurationMs,
+  evaluateSpring,
+  evaluateSpringState,
+  sampleSpringCurve,
+  solveSpring,
+  type SpringSamplePoint,
+  type SpringSolveResult,
+};
 
 export type NiwaBrand = "niwa" | "auth" | "preorder" | "toko";
+export type NiwaMotionScheme = "expressive" | "standard";
+export type MotionSpringName =
+  | "fastSpatial"
+  | "defaultSpatial"
+  | "slowSpatial"
+  | "fastEffects"
+  | "defaultEffects"
+  | "slowEffects";
+export type MotionSpringCategory = "spatial" | "effects";
 export type ColorSchemePreference = "system" | "light" | "dark";
 export type ResolvedColorScheme = "light" | "dark";
 
@@ -77,6 +107,17 @@ export interface MotionTokenMeta {
   usage: string;
 }
 
+export interface MotionSpringSpec {
+  readonly name: MotionSpringName;
+  readonly label: string;
+  readonly category: MotionSpringCategory;
+  readonly cssVarPrefix: string;
+  readonly stiffness: number;
+  readonly damping: number;
+  readonly durationMs: number;
+  readonly usage: string;
+}
+
 export interface SpacingTokenMeta {
   step: string;
   rem: string;
@@ -86,6 +127,8 @@ export interface SpacingTokenMeta {
 }
 
 export const COLOR_SCHEME_STORAGE_KEY = "niwa:color-scheme";
+export const MOTION_SCHEME_STORAGE_KEY = "niwa:motion-scheme";
+export const MOTION_SCHEME_CHANGE_EVENT = "niwa:motion-scheme-change";
 
 // Build a primitive CSS variable -> uppercase hex lookup directly from tokens.json
 const primitiveHexMap = new Map<string, string>();
@@ -298,6 +341,50 @@ export const shadowTokens: readonly ShadowTokenMeta[] = rawTokens.scales.shadows
 
 export const motionTokens: readonly MotionTokenMeta[] = rawTokens.scales.motion;
 
+type RawMotionSpringEntry = {
+  readonly label: string;
+  readonly cssVarPrefix: string;
+  readonly damping: number;
+  readonly stiffness: number;
+  readonly category: string;
+  readonly usage: string;
+};
+
+function buildMotionSchemeSpecs(
+  scheme: Record<MotionSpringName, RawMotionSpringEntry>
+): Record<MotionSpringName, MotionSpringSpec> {
+  const buildSpec = (name: MotionSpringName): MotionSpringSpec => {
+    const entry = scheme[name];
+    return {
+      name,
+      label: entry.label,
+      category: entry.category as MotionSpringCategory,
+      cssVarPrefix: entry.cssVarPrefix,
+      stiffness: entry.stiffness,
+      damping: entry.damping,
+      durationMs: computeSettlingDurationMs(entry.stiffness, entry.damping),
+      usage: entry.usage,
+    };
+  };
+
+  return {
+    fastSpatial: buildSpec("fastSpatial"),
+    defaultSpatial: buildSpec("defaultSpatial"),
+    slowSpatial: buildSpec("slowSpatial"),
+    fastEffects: buildSpec("fastEffects"),
+    defaultEffects: buildSpec("defaultEffects"),
+    slowEffects: buildSpec("slowEffects"),
+  };
+}
+
+export const motionSchemes: Record<
+  NiwaMotionScheme,
+  Record<MotionSpringName, MotionSpringSpec>
+> = {
+  expressive: buildMotionSchemeSpecs(rawTokens.scales.motionSchemes.expressive),
+  standard: buildMotionSchemeSpecs(rawTokens.scales.motionSchemes.standard),
+};
+
 export const spacingScale: readonly SpacingTokenMeta[] = rawTokens.scales.spacing;
 
 export const brandThemes: Record<
@@ -428,6 +515,43 @@ export function applyColorScheme(preference: ColorSchemePreference): void {
     window.dispatchEvent(
       new CustomEvent<ColorSchemePreference>(COLOR_SCHEME_CHANGE_EVENT, {
         detail: preference,
+      })
+    );
+  }
+}
+
+/**
+ * Reads stored motion scheme preference safely (defaults to "expressive").
+ */
+export function getStoredMotionScheme(): NiwaMotionScheme {
+  if (typeof window === "undefined") return "expressive";
+  try {
+    const raw = window.localStorage.getItem(MOTION_SCHEME_STORAGE_KEY);
+    if (raw === "expressive" || raw === "standard") return raw;
+  } catch {
+    // Ignore storage access errors (e.g. restricted storage environments)
+  }
+  return "expressive";
+}
+
+/**
+ * Syncs the document's `data-motion` attribute, localStorage, and notifies listeners.
+ */
+export function applyMotionScheme(scheme: NiwaMotionScheme): void {
+  if (typeof document === "undefined") return;
+
+  document.documentElement.setAttribute("data-motion", scheme);
+
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(MOTION_SCHEME_STORAGE_KEY, scheme);
+    } catch {
+      // Motion scheme still applies even if storage cannot persist
+    }
+
+    window.dispatchEvent(
+      new CustomEvent<NiwaMotionScheme>(MOTION_SCHEME_CHANGE_EVENT, {
+        detail: scheme,
       })
     );
   }

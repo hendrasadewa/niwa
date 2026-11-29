@@ -56,7 +56,7 @@ export const appAdoption: readonly AppAdoption[] = [
     app: "labs",
     brand: "niwa",
     archetype: "Vite SPA",
-    layers: ["tokens.css", "components", "primitives", "templates"],
+    layers: ["tokens.css", "components", "primitives", "templates", "hooks"],
   },
 ];
 
@@ -67,6 +67,15 @@ export interface ChangelogEntry {
 }
 
 export const designSystemChangelog: readonly ChangelogEntry[] = [
+  {
+    title: "Expressive spring motion system & interactive playground",
+    kind: "non-breaking",
+    items: [
+      "Added scales.motionSchemes (expressive and standard) compiled deterministically to CSS linear() curves and settling durations via scripts/spring-solver.mjs.",
+      "Wired spring keyframes and micro-interactions into Radix overlays (Dialog, DropdownMenu, Select, Toast) and core controls (Switch, Checkbox, Button, Card interactive, Progress, Skeleton, ColorSchemeToggle).",
+      "Added the interactive Motion Playground (/demos/design-tokens/foundations/motion) with a 2×3 Spring Matrix, SVG curve plots, 0.25× Slow-Mo, Reduced Motion preview, and live Component Sandbox.",
+    ],
+  },
   {
     title: "Automated quality gates & governance",
     kind: "non-breaking",

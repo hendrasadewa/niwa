@@ -92,34 +92,48 @@ export default function AdminLayout({
     logout,
   } = useAuth();
 
+  React.useEffect(() => {
+    document.documentElement.setAttribute("data-motion", "standard");
+    return () => {
+      document.documentElement.removeAttribute("data-motion");
+    };
+  }, []);
+
   if (isLoading) {
-    return <FullPageLoader label="Verifying your Niwa session..." />;
+    return (
+      <div data-motion="standard">
+        <FullPageLoader label="Verifying your Niwa session..." />
+      </div>
+    );
   }
 
   if (!isAuthenticated) {
     return (
-      <AuthGateCard
-        fullScreen
-        icon={<Store className="h-5 w-5" />}
-        title="Seller Admin Console"
-        description="Sign in with your Niwa account to manage your Toko storefront, products, pre-order batches, and payment verification queue."
-        actions={
-          <>
-            <Button onClick={() => loginWithSso()}>
-              <LogIn className="mr-2 h-4 w-4" />
-              Sign in with Niwa Account
-            </Button>
-            <Button variant="ghost" asChild>
-              <Link href="/">Back to Store Directory</Link>
-            </Button>
-          </>
-        }
-      />
+      <div data-motion="standard">
+        <AuthGateCard
+          fullScreen
+          icon={<Store className="h-5 w-5" />}
+          title="Seller Admin Console"
+          description="Sign in with your Niwa account to manage your Toko storefront, products, pre-order batches, and payment verification queue."
+          actions={
+            <>
+              <Button onClick={() => loginWithSso()}>
+                <LogIn className="mr-2 h-4 w-4" />
+                Sign in with Niwa Account
+              </Button>
+              <Button variant="ghost" asChild>
+                <Link href="/">Back to Store Directory</Link>
+              </Button>
+            </>
+          }
+        />
+      </div>
     );
   }
 
   return (
     <AppShell
+      data-motion="standard"
       maxWidth="7xl"
       header={
         <AppHeader

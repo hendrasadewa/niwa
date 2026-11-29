@@ -1,10 +1,8 @@
-import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { Button, EmptyState, PageHeader } from "@niwa/ui/components";
+import { EmptyState, PageHeader } from "@niwa/ui/components";
 import {
   brandAccentPalettes,
   brandThemes,
-  motionTokens,
   neutralSwatches,
   radiusTokens,
   semanticTokens,
@@ -17,6 +15,7 @@ import {
 } from "@niwa/ui/tokens";
 import DesignTokensMeta from "../meta";
 import { DocSection, PreviewSurface } from "../_components/doc-blocks";
+import { MotionPlayground } from "../_components/motion-playground";
 import {
   DOCS_BASE,
   findFoundationTopic,
@@ -349,56 +348,7 @@ function ElevationFoundation() {
 }
 
 function MotionFoundation() {
-  const [moved, setMoved] = useState(false);
-
-  return (
-    <>
-      <DocSection
-        title="Motion tokens"
-        description="Wrap transitions in prefers-reduced-motion: no-preference (or Tailwind motion-safe:) so reduced-motion users get instant state changes."
-      >
-        <PreviewSurface>
-          <div className="divide-y divide-border">
-            {motionTokens.map((motion) => (
-              <div key={motion.cssVar} className="flex flex-wrap items-baseline justify-between gap-2 py-3 first:pt-0 last:pb-0">
-                <div>
-                  <span className="text-sm font-semibold text-foreground">{motion.name}</span>{" "}
-                  <code className="font-mono text-[11px] text-primary">{motion.cssVar}</code>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{motion.usage}</p>
-                </div>
-                <code className="font-mono text-[11px] text-muted-foreground">{motion.value}</code>
-              </div>
-            ))}
-          </div>
-        </PreviewSurface>
-      </DocSection>
-
-      <DocSection title="Try it">
-        <PreviewSurface className="space-y-4">
-          {motionTokens
-            .filter((motion) => motion.cssVar.startsWith("--duration"))
-            .map((motion) => (
-              <div key={motion.cssVar} className="space-y-1.5">
-                <span className="font-mono text-[11px] text-muted-foreground">{motion.cssVar}</span>
-                <div className="h-8 rounded-full bg-track p-1">
-                  <div
-                    className="h-6 w-6 rounded-full bg-primary motion-safe:transition-transform"
-                    style={{
-                      transform: moved ? "translateX(calc(min(24rem, 60vw)))" : "translateX(0)",
-                      transitionDuration: `var(${motion.cssVar})`,
-                      transitionTimingFunction: "var(--ease-calm)",
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          <Button variant="secondary" size="sm" onClick={() => setMoved((v) => !v)}>
-            {moved ? "Reset" : "Play transition"}
-          </Button>
-        </PreviewSurface>
-      </DocSection>
-    </>
-  );
+  return <MotionPlayground />;
 }
 
 const foundationRenderers: Record<FoundationTopic, () => React.JSX.Element> = {
