@@ -16,6 +16,18 @@ export {
   type ButtonVariant,
 } from "./button";
 export { Card, type CardProps } from "./card";
+export {
+  ChatBubble,
+  ChatComposer,
+  ChatDateDivider,
+  ChatThread,
+  type ChatBubbleAlign,
+  type ChatBubbleProps,
+  type ChatBubbleVariant,
+  type ChatComposerProps,
+  type ChatDateDividerProps,
+  type ChatThreadProps,
+} from "./chat";
 export { Checkbox, type CheckboxProps } from "./checkbox";
 export { CodeTextarea, type CodeTextareaProps } from "./code-textarea";
 export {

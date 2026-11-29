@@ -31,6 +31,14 @@ const LAB_DEMOS = [
       "Scan book EAN-13 barcodes via camera or photo upload to fetch edition metadata from Open Library API with TanStack Query caching.",
     tags: ["ZBar WASM", "Open Library", "TanStack Query"],
   },
+  {
+    to: "/demos/wa-chat-analyzer",
+    title: "WhatsApp Chat Export Analyzer",
+    badge: { label: "Local RAG + WebGPU", variant: "primary" as const },
+    description:
+      "100% client-side WhatsApp .txt analyzer with SQLite OPFS + FTS5, Transformers.js embeddings, Reciprocal Rank Fusion, and optional WebLLM Q&A.",
+    tags: ["SQLite FTS5", "Transformers.js", "WebLLM"],
+  },
 ] as const;
 
 export default function HomePage() {

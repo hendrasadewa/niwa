@@ -15,6 +15,7 @@ import DesignTokensMeta from "./meta";
 import {
   BottomNavigationSection,
   ButtonsSection,
+  ChatComponentsSection,
   ControlsSection,
   NotificationSection,
   PaletteSection,
@@ -140,8 +141,8 @@ export default function DesignTokensPage() {
                 })}
               </div>
 
-              {/* 3-State Color Scheme Switcher */}
-              <ColorSchemeToggle />
+              {/* Icon-Only Color Scheme Switcher */}
+              <ColorSchemeToggle variant="icon" />
             </div>
           </div>
 
@@ -200,6 +201,7 @@ export default function DesignTokensPage() {
               onCopy={handleCopy}
             />
             <SharedComponentsSection />
+            <ChatComponentsSection />
           </main>
         </div>
       </div>

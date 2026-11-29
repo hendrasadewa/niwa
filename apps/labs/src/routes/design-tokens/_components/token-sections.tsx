@@ -6,6 +6,10 @@ import {
   BottomNavItem,
   Button,
   Card,
+  ChatBubble,
+  ChatComposer,
+  ChatDateDivider,
+  ChatThread,
   Checkbox,
   CodeTextarea,
   ColorSchemeToggle,
@@ -1124,6 +1128,171 @@ export function SharedComponentsSection() {
               description="Used across SQLite Explorer, Book Scanner, and Pustaka when a list or query returns zero items."
             />
           </div>
+        </div>
+      </div>
+    </StudyCard>
+  );
+}
+
+export function ChatComponentsSection() {
+  const [draft, setDraft] = useState("");
+  const [demoMessages, setDemoMessages] = useState<
+    Array<{
+      id: string;
+      align: "left" | "right";
+      variant?: "default" | "soft" | "primary";
+      sender?: string;
+      senderClassName?: string;
+      timestamp: string;
+      grouped?: boolean;
+      text: string;
+    }>
+  >([
+    {
+      id: "1",
+      align: "left",
+      sender: "Ani",
+      senderClassName: "text-info-foreground",
+      timestamp: "09:20",
+      text: "Quotation tumbler matte sage 500ml udah masuk: Rp 78.000/pcs (MOQ 100 pcs).",
+    },
+    {
+      id: "2",
+      align: "right",
+      variant: "soft",
+      sender: "Budi",
+      senderClassName: "text-primary",
+      timestamp: "09:22",
+      text: "Mantap! Harga jual tumbler kita set Rp 185.000, bundle Rp 275.000 ya.",
+    },
+    {
+      id: "3",
+      align: "right",
+      variant: "soft",
+      timestamp: "09:22",
+      grouped: true,
+      text: "Nanti aku update katalog staging sore ini.",
+    },
+    {
+      id: "4",
+      align: "right",
+      variant: "primary",
+      timestamp: "09:25",
+      text: "Berapa harga bundle totebag + tumbler? (primary variant)",
+    },
+  ]);
+
+  function handleAddMessage() {
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+    const now = new Date();
+    const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    setDemoMessages((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        align: "right",
+        variant: "primary",
+        timestamp: time,
+        text: trimmed,
+      },
+    ]);
+    setDraft("");
+  }
+
+  return (
+    <StudyCard
+      index="13"
+      title="Chat Components (@niwa/ui/components)"
+      className="lg:col-span-2"
+    >
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-foreground">
+              ChatThread, ChatDateDivider &amp; ChatBubble
+            </p>
+            <div className="flex items-center gap-1.5">
+              <Badge variant="neutral" mono>default</Badge>
+              <Badge variant="primary" mono>soft</Badge>
+              <Badge variant="info" mono>primary</Badge>
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface">
+            <ChatThread variant="surface" className="border-0 rounded-none max-h-72 overflow-y-auto">
+              <ChatDateDivider label="1 Oct 2026" />
+              {demoMessages.map((m) => (
+                <ChatBubble
+                  key={m.id}
+                  align={m.align}
+                  variant={m.variant}
+                  sender={m.sender}
+                  senderClassName={m.senderClassName}
+                  timestamp={m.timestamp}
+                  grouped={m.grouped}
+                >
+                  {m.text}
+                </ChatBubble>
+              ))}
+            </ChatThread>
+
+            <ChatComposer
+              value={draft}
+              onChange={setDraft}
+              onSubmit={handleAddMessage}
+              placeholder="Try sending a message bubble..."
+              submitLabel="Send"
+              className="static px-3 py-2.5"
+              innerClassName="max-w-none"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-foreground">
+              Compact Excerpt Bubbles &amp; Icon Theme Toggle
+            </p>
+            <Badge variant="neutral" mono>compact</Badge>
+          </div>
+
+          <ChatThread variant="surface">
+            <ChatBubble
+              align="left"
+              compact
+              sender="Raka"
+              senderClassName="text-warning-foreground"
+              timestamp="13:15"
+            >
+              Compact bubbles are ideal for search hits and citation excerpts.
+            </ChatBubble>
+            <ChatBubble
+              align="right"
+              compact
+              sender="Sinta"
+              senderClassName="text-success-foreground"
+              timestamp="13:16"
+            >
+              Fits tightly inside cards with{" "}
+              <mark className="rounded-xs bg-primary-soft px-0.5 text-primary-soft-foreground">
+                highlighted
+              </mark>{" "}
+              match tokens.
+            </ChatBubble>
+          </ChatThread>
+
+          <Card contentClassName="p-4 flex items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <p className="text-xs font-medium text-foreground">
+                ColorSchemeToggle (icon variant)
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Compact single-button cycle for dense app headers.
+              </p>
+            </div>
+            <ColorSchemeToggle variant="icon" />
+          </Card>
         </div>
       </div>
     </StudyCard>

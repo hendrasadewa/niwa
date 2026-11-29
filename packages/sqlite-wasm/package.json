@@ -1,0 +1,31 @@
+{
+  "name": "@niwa/sqlite-wasm",
+  "version": "0.0.0",
+  "description": "Shared SQLite WASM (OPFS) Web Worker runtime and typed postMessage RPC client for Niwa web applications",
+  "keywords": [
+    "niwa",
+    "sqlite",
+    "wasm",
+    "opfs",
+    "worker"
+  ],
+  "license": "ISC",
+  "author": "Hendra Sadewa <me@hendrasadewa.com>",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts",
+    "./worker": "./src/worker.ts",
+    "./types": "./src/types.ts"
+  },
+  "packageManager": "pnpm@10.32.1",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@sqlite.org/sqlite-wasm": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

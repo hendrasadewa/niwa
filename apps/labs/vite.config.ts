@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -7,9 +7,27 @@ const crossOriginIsolationHeaders = {
   "Cross-Origin-Embedder-Policy": "require-corp",
 };
 
+/**
+ * Prevents bundling the ~26 MB onnxruntime-web WASM asset into `dist/assets/`
+ * (exceeds Cloudflare Workers Static Assets 25 MiB per-file limit).
+ * At runtime, `embedding.worker.ts` loads ONNX Runtime WASM from jsDelivr CDN.
+ */
+function excludeOversizedOrtWasm(): Plugin {
+  return {
+    name: "exclude-oversized-ort-wasm",
+    generateBundle(_options, bundle) {
+      for (const fileName of Object.keys(bundle)) {
+        if (/ort-wasm.*\.wasm$/.test(fileName)) {
+          delete bundle[fileName];
+        }
+      }
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), excludeOversizedOrtWasm()],
   server: {
     headers: crossOriginIsolationHeaders,
   },
@@ -21,5 +39,6 @@ export default defineConfig({
   },
   worker: {
     format: "es",
+    plugins: () => [excludeOversizedOrtWasm()],
   },
 });
