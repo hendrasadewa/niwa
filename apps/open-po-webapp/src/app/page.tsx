@@ -24,6 +24,7 @@ import {
   Badge,
   Skeleton,
 } from "@niwa/ui/primitives";
+import { HeroSection } from "@niwa/ui/templates";
 import { apiClient, getStoreLogoUrl } from "@/lib/api";
 import type { PreOrderWave, Store } from "@/types/api";
 import { formatCurrencyIDR, formatUnixDate } from "@/lib/utils";
@@ -66,44 +67,26 @@ export default function HomePage() {
 
   return (
     <div className="space-y-12 pb-16">
-      <section className="border-b border-border bg-gradient-to-b from-primary-soft/60 via-surface-subtle/40 to-background py-14 sm:py-16">
-        <div className="mx-auto max-w-5xl px-4 text-center space-y-6">
-          <Badge variant="secondary" className="px-3.5 py-1 text-xs gap-1.5">
+      <HeroSection
+        variant="gradient"
+        align="center"
+        maxWidth="5xl"
+        kicker={
+          <Badge variant="secondary" className="gap-1.5 px-3.5 py-1 text-xs">
             <Sparkles className="h-3.5 w-3.5" />
-            Built for UMKM Pre-Order Batches & Manual WhatsApp Workflows
+            Built for UMKM Pre-Order Batches &amp; Manual WhatsApp Workflows
           </Badge>
-          <h1 className="font-serif text-3xl sm:text-5xl font-medium tracking-[-0.02em] text-foreground">
+        }
+        title={
+          <>
             Seamless Pre-Orders for{" "}
             <span className="italic text-primary underline decoration-primary/35 underline-offset-8">
               Local UMKM Stores
             </span>
-          </h1>
-          <p className="mx-auto max-w-2xl text-sm sm:text-base text-muted-foreground leading-relaxed">
-            Browse live pre-order waves with locked batch prices and real-time
-            quotas, checkout as a Guest or Member, upload manual transfer
-            receipts, and track every stage of fulfillment.
-          </p>
-
-          <search>
-            <form
-              onSubmit={handleTrackSubmit}
-              className="mx-auto flex max-w-lg flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-2"
-            >
-              <div className="relative flex-1">
-                <PackageSearch className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Enter Order Code (e.g. DAPU-261118-YVLP) to track..."
-                  value={trackingIdInput}
-                  onChange={(e) => setTrackingIdInput(e.target.value)}
-                  className="pl-10 bg-surface font-mono text-sm"
-                />
-              </div>
-              <Button type="submit" className="gap-1.5 shrink-0">
-                Track Order
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </form>
-          </search>
+          </>
+        }
+        description="Browse live pre-order waves with locked batch prices and real-time quotas, checkout as a Guest or Member, upload manual transfer receipts, and track every stage of fulfillment."
+        footer={
           <p className="text-xs text-muted-foreground">
             Ordered as a guest?{" "}
             <Link
@@ -113,8 +96,29 @@ export default function HomePage() {
               Find your orders by WhatsApp number
             </Link>
           </p>
-        </div>
-      </section>
+        }
+      >
+        <search className="mt-6 w-full max-w-lg">
+          <form
+            onSubmit={handleTrackSubmit}
+            className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center"
+          >
+            <div className="relative flex-1">
+              <PackageSearch className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Enter Order Code (e.g. DAPU-261118-YVLP) to track..."
+                value={trackingIdInput}
+                onChange={(e) => setTrackingIdInput(e.target.value)}
+                className="bg-surface pl-10 font-mono text-sm"
+              />
+            </div>
+            <Button type="submit" className="shrink-0 gap-1.5">
+              Track Order
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </form>
+        </search>
+      </HeroSection>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-12">
         <section className="space-y-4">

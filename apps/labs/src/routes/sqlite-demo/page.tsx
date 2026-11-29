@@ -1,3 +1,4 @@
+import { WorkbenchShell } from "@niwa/ui/templates";
 import {
   QueryEditor,
   QueryResults,
@@ -29,17 +30,24 @@ export default function SqliteDemoPage() {
   } = useSqliteDemo();
 
   return (
-    <div className="min-h-screen bg-background text-foreground font-sans antialiased flex flex-col">
-      <SqliteDemoMeta />
-      <SqliteHeader
-        status={status}
-        meta={meta}
-        isExecuting={isExecuting}
-        onRefreshSchema={() => void refreshSchema()}
-        onResetDatabase={() => void resetDatabase()}
-      />
-
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[290px_1fr] divide-y lg:divide-y-0 lg:divide-x divide-border">
+    <WorkbenchShell
+      mode="split"
+      sidebarPosition="left"
+      sidebarWidth="290px"
+      mainClassName="divide-y divide-border"
+      header={
+        <>
+          <SqliteDemoMeta />
+          <SqliteHeader
+            status={status}
+            meta={meta}
+            isExecuting={isExecuting}
+            onRefreshSchema={() => void refreshSchema()}
+            onResetDatabase={() => void resetDatabase()}
+          />
+        </>
+      }
+      sidebar={
         <SchemaSidebar
           status={status}
           schema={schema}
@@ -47,22 +55,20 @@ export default function SqliteDemoPage() {
           onToggleTable={toggleTable}
           onInspectTable={handleInspectTable}
         />
+      }
+    >
+      <QueryEditor
+        sql={sql}
+        status={status}
+        isExecuting={isExecuting}
+        onChangeSql={setSql}
+        onKeyDown={handleKeyDown}
+        onRunQuery={handleRunQuery}
+        onLoadSampleSql={handleLoadSampleSql}
+        onClearSql={handleClearSql}
+      />
 
-        <main className="flex flex-col divide-y divide-border min-w-0">
-          <QueryEditor
-            sql={sql}
-            status={status}
-            isExecuting={isExecuting}
-            onChangeSql={setSql}
-            onKeyDown={handleKeyDown}
-            onRunQuery={handleRunQuery}
-            onLoadSampleSql={handleLoadSampleSql}
-            onClearSql={handleClearSql}
-          />
-
-          <QueryResults lastResult={lastResult} error={error} />
-        </main>
-      </div>
-    </div>
+      <QueryResults lastResult={lastResult} error={error} />
+    </WorkbenchShell>
   );
 }

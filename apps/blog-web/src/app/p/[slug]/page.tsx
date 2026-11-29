@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Calendar, Clock } from "lucide-react";
 import { Badge } from "@niwa/ui/primitives";
 import { BskyCommentsSection } from "@/components/bsky-comments";
+import { AppShell, BackLink } from "@niwa/ui/templates";
 import { SiteHeader } from "@/components/site-header";
 import { atUriToBskyWebUrl, fetchBskyPostThread } from "@/lib/bsky";
 import { renderMarkdownToHtml } from "@/lib/markdown";
@@ -94,20 +95,23 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
   ]);
 
   return (
-    <div className="flex min-h-screen flex-col">
-      {/* React 19 hoists <link> into <head> for Standard.site two-way document verification */}
-      <link rel="site.standard.document" href={post.uri} />
-
-      <SiteHeader siteName={publication?.name || "Hendra Sadewa"} />
-
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>All essays</span>
-        </Link>
+    <AppShell
+      maxWidth="3xl"
+      mainClassName="py-10 sm:py-14"
+      header={
+        <>
+          {/* React 19 hoists <link> into <head> for Standard.site two-way document verification */}
+          <link rel="site.standard.document" href={post.uri} />
+          <SiteHeader siteName={publication?.name || "Hendra Sadewa"} />
+        </>
+      }
+    >
+        <BackLink variant="ghost" asChild>
+          <Link href="/">
+            <ArrowLeft className="h-4 w-4" />
+            <span>All essays</span>
+          </Link>
+        </BackLink>
 
         <article className="mt-8">
           <header className="mb-8 border-b border-border pb-8">
@@ -171,7 +175,6 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             fallbackBskyUrl={atUriToBskyWebUrl(post.bskyPostRef.uri)}
           />
         )}
-      </main>
-    </div>
+    </AppShell>
   );
 }

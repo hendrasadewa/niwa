@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { Book, Bookshelf, Library, ReadingListItem } from "@/types/api";
 import { PageHeader } from "@niwa/ui/components";
+import { FilterToolbar } from "@niwa/ui/templates";
 import { apiClient } from "@/lib/api";
 import { useAuth } from "@/providers/auth-provider";
 import { useDebounce } from "@/hooks/use-debounce";
@@ -145,103 +146,76 @@ export default function BooksCatalogPage() {
           }
         />
 
-        <search className="flex flex-col gap-3 rounded-[var(--radius-2xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)] lg:flex-row lg:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search by title, author, ISBN, or owner..."
-              className="rounded-full pl-10 pr-9"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={() => setSearchInput("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                aria-label="Clear search"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+        <FilterToolbar
+          searchValue={searchInput}
+          onSearchChange={setSearchInput}
+          searchPlaceholder="Search by title, author, ISBN, or owner..."
+          showReset={hasActiveFilters}
+          onReset={() => {
+            setSearchInput("");
+            setSelectedLibraryId("all");
+            setSelectedShelfId("all");
+            setOwnedByMeOnly(false);
+          }}
+          filters={
+            <>
+              <SlidersHorizontal className="hidden h-4 w-4 shrink-0 text-muted-foreground lg:block" />
 
-          <div className="flex flex-wrap items-center gap-2">
-            <SlidersHorizontal className="hidden h-4 w-4 shrink-0 text-muted-foreground lg:block" />
+              <div className="w-full sm:w-48">
+                <Select
+                  value={selectedLibraryId}
+                  onValueChange={(value) => {
+                    setSelectedLibraryId(value);
+                    setSelectedShelfId("all");
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="All Libraries" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Libraries</SelectItem>
+                    {libraries.map((lib) => (
+                      <SelectItem key={lib.id} value={lib.id}>
+                        {lib.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-            <div className="w-full sm:w-48">
-              <Select
-                value={selectedLibraryId}
-                onValueChange={(value) => {
-                  setSelectedLibraryId(value);
-                  setSelectedShelfId("all");
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="All Libraries" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Libraries</SelectItem>
-                  {libraries.map((lib) => (
-                    <SelectItem key={lib.id} value={lib.id}>
-                      {lib.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+              <div className="w-full sm:w-48">
+                <Select
+                  value={selectedShelfId}
+                  onValueChange={(value) => setSelectedShelfId(value)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="All Bookshelves" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Bookshelves</SelectItem>
+                    {bookshelves.map((shelf) => (
+                      <SelectItem key={shelf.id} value={shelf.id}>
+                        {shelf.name} ({shelf.location})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-            <div className="w-full sm:w-48">
-              <Select
-                value={selectedShelfId}
-                onValueChange={(value) => setSelectedShelfId(value)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="All Bookshelves" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Bookshelves</SelectItem>
-                  {bookshelves.map((shelf) => (
-                    <SelectItem key={shelf.id} value={shelf.id}>
-                      {shelf.name} ({shelf.location})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {isAuthenticated && (
-              <Button
-                type="button"
-                variant={ownedByMeOnly ? "default" : "outline"}
-                size="sm"
-                onClick={() => setOwnedByMeOnly((prev) => !prev)}
-              >
-                <UserIcon className="h-3.5 w-3.5" />
-                Owned by me
-              </Button>
-            )}
-
-            {hasActiveFilters && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setSearchInput("");
-                  setSelectedLibraryId("all");
-                  setSelectedShelfId("all");
-                  setOwnedByMeOnly(false);
-                }}
-              >
-                Reset
-              </Button>
-            )}
-          </div>
-        </search>
+              {isAuthenticated && (
+                <Button
+                  type="button"
+                  variant={ownedByMeOnly ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setOwnedByMeOnly((prev) => !prev)}
+                >
+                  <UserIcon className="h-3.5 w-3.5" />
+                  Owned by me
+                </Button>
+              )}
+            </>
+          }
+        />
 
         {booksQuery.isLoading ? (
           viewMode === "grid" ? (

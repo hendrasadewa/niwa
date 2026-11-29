@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert } from "@niwa/ui/components";
-import { cn } from "@niwa/ui/utils";
+import { WorkbenchShell } from "@niwa/ui/templates";
 import {
   AnalyzerHeader,
   ChatSidebar,
@@ -121,84 +121,64 @@ export default function WaChatAnalyzerPage() {
   };
 
   return (
-    <div className="h-dvh overflow-hidden bg-background text-foreground font-sans antialiased flex flex-col">
-      <WaChatAnalyzerMeta />
-      <AnalyzerHeader />
-
-      {dbError && (
-        <div className="shrink-0 px-5 pt-4">
-          <Alert variant="error">
-            SQLite WASM database error: {dbError}
-          </Alert>
-        </div>
-      )}
-
-      <div className="relative flex-1 min-h-0 flex overflow-hidden">
-        {/* Desktop Docked Sidebar */}
-        {desktopSidebarOpen && (
-          <div className="hidden lg:block w-[320px] shrink-0 border-r border-border min-h-0">
-            <ChatSidebar {...sidebarProps} />
+    <WorkbenchShell
+      mode="viewport"
+      sidebarWidth="320px"
+      desktopSidebarOpen={desktopSidebarOpen}
+      mobileDrawerOpen={mobileDrawerOpen}
+      onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
+      mobileDrawerLabel="Analyzer configuration"
+      header={
+        <>
+          <WaChatAnalyzerMeta />
+          <AnalyzerHeader />
+        </>
+      }
+      banner={
+        dbError ? (
+          <div className="shrink-0 px-5 pt-4">
+            <Alert variant="error">
+              SQLite WASM database error: {dbError}
+            </Alert>
           </div>
-        )}
-
-        {/* Mobile / Narrow Slide-Over Config Sidebar */}
-        <div
-          aria-hidden={!mobileDrawerOpen}
-          onClick={() => setMobileDrawerOpen(false)}
-          className={cn(
-            "fixed inset-0 z-30 bg-foreground/25 backdrop-blur-[1px] transition-opacity lg:hidden",
-            mobileDrawerOpen
-              ? "opacity-100 pointer-events-auto"
-              : "opacity-0 pointer-events-none"
-          )}
+        ) : undefined
+      }
+      sidebar={<ChatSidebar {...sidebarProps} />}
+      mobileSidebar={
+        <ChatSidebar
+          {...sidebarProps}
+          onCloseDrawer={() => setMobileDrawerOpen(false)}
         />
-        <div
-          role="dialog"
-          aria-label="Analyzer configuration"
-          aria-modal="true"
-          className={cn(
-            "fixed inset-y-0 left-0 z-40 w-[min(88vw,340px)] border-r border-border bg-surface shadow-[var(--shadow-elevated)] transition-transform duration-200 ease-out lg:hidden",
-            mobileDrawerOpen ? "translate-x-0" : "-translate-x-full"
-          )}
-        >
-          <ChatSidebar
-            {...sidebarProps}
-            onCloseDrawer={() => setMobileDrawerOpen(false)}
-          />
-        </div>
-
-        {/* Main Chat Workspace */}
-        <div className="flex-1 min-w-0 min-h-0 flex flex-col">
-          <ChatWorkspace
-            selectedChat={selectedChat}
-            chatMessages={chatMessages}
-            filters={filters}
-            isSidebarOpen={mobileDrawerOpen || desktopSidebarOpen}
-            onToggleSidebar={handleToggleSidebar}
-            activeFilterCount={activeFilterCount}
-            ingestion={ingestion}
-            onCancelIngestion={cancelIngestion}
-            webGpu={webGpu}
-            llmStatus={llmStatus}
-            llmProgress={llmProgress}
-            llmProgressText={llmProgressText}
-            searchQuery={searchQuery}
-            searchResults={searchResults}
-            hasSearched={hasSearched}
-            isSearching={isSearching}
-            searchError={searchError}
-            onRunHybridSearch={(q) => void runHybridSearch(q)}
-            onClearSearch={clearSearch}
-            messages={messages}
-            isQuerying={isQuerying}
-            onSubmitQuery={(query) => void submitQuery(query)}
-            onStopQuery={stopQuery}
-            onClearConversation={clearConversation}
-            onLoadSampleChat={() => void loadSampleChat()}
-            onLoadLlm={() => void loadLlmModel()}
-          />
-        </div>
-      </div>
-    </div>
+      }
+    >
+      <ChatWorkspace
+        selectedChat={selectedChat}
+        chatMessages={chatMessages}
+        filters={filters}
+        isSidebarOpen={mobileDrawerOpen || desktopSidebarOpen}
+        onToggleSidebar={handleToggleSidebar}
+        activeFilterCount={activeFilterCount}
+        ingestion={ingestion}
+        onCancelIngestion={cancelIngestion}
+        webGpu={webGpu}
+        llmStatus={llmStatus}
+        llmProgress={llmProgress}
+        llmProgressText={llmProgressText}
+        searchQuery={searchQuery}
+        searchResults={searchResults}
+        hasSearched={hasSearched}
+        isSearching={isSearching}
+        searchError={searchError}
+        onRunHybridSearch={(q) => void runHybridSearch(q)}
+        onClearSearch={clearSearch}
+        messages={messages}
+        isQuerying={isQuerying}
+        onSubmitQuery={(query) => void submitQuery(query)}
+        onStopQuery={stopQuery}
+        onClearConversation={clearConversation}
+        onLoadSampleChat={() => void loadSampleChat()}
+        onLoadLlm={() => void loadLlmModel()}
+      />
+    </WorkbenchShell>
   );
 }

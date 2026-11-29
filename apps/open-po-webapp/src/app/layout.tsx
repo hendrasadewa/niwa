@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Open_Sans, Playfair_Display } from "next/font/google";
+import { AppFooter, AppShell } from "@niwa/ui/templates";
 import { QueryProvider } from "@/providers/query-provider";
 import { AuthProvider } from "@/providers/auth-provider";
 import { CartProvider } from "@/providers/cart-provider";
@@ -52,16 +53,20 @@ export default function RootLayout({
         <QueryProvider>
           <AuthProvider>
             <CartProvider>
-              <Navbar />
-              <main className="min-w-0 flex-1">{children}</main>
-              <footer className="border-t border-border py-6 pb-24 text-center text-xs text-muted-foreground md:pb-6">
-                <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 sm:flex-row">
-                  <span>
-                    Open-PO — Micro-Ecommerce Pre-Order Platform for UMKM
-                  </span>
-                  <span>Built inside the niwa monorepo</span>
-                </div>
-              </footer>
+              <AppShell
+                flush
+                header={<Navbar />}
+                footer={
+                  <AppFooter
+                    maxWidth="7xl"
+                    hasBottomNav
+                    left="Open-PO — Micro-Ecommerce Pre-Order Platform for UMKM"
+                    right="Built inside the niwa monorepo"
+                  />
+                }
+              >
+                {children}
+              </AppShell>
             </CartProvider>
           </AuthProvider>
         </QueryProvider>

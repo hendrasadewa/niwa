@@ -4,15 +4,11 @@ import * as React from "react";
 import { Store } from "lucide-react";
 import {
   Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Input,
   Label,
   Textarea,
 } from "@niwa/ui/primitives";
+import { OnboardingCard } from "@niwa/ui/templates";
 import { useToast } from "@niwa/ui/hooks";
 import type { StoreDto } from "@niwa/toko-validators";
 import { apiClient, formatApiErrorMessage } from "@/lib/api";
@@ -71,22 +67,13 @@ export function CreateStoreOnboarding() {
   };
 
   return (
-    <div className="mx-auto max-w-xl py-8">
-      <Card className="rounded-[var(--radius-xl)] border-border bg-surface shadow-[var(--shadow-card)]">
-        <CardHeader>
-          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-[var(--radius-md)] bg-primary-soft text-primary-soft-foreground">
-            <Store className="h-5 w-5" />
-          </div>
-          <CardTitle className="font-serif text-2xl font-medium">
-            Create your first Toko storefront
-          </CardTitle>
-          <CardDescription>
-            Launch a mobile-first microsite with ready-stock catalog, pre-order
-            batches, and manual payment tracking in under a minute.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
+    <OnboardingCard
+      maxWidth="xl"
+      icon={<Store className="h-5 w-5" />}
+      title="Create your first Toko storefront"
+      description="Launch a mobile-first microsite with ready-stock catalog, pre-order batches, and manual payment tracking in under a minute."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="store-name">Store Name</Label>
               <Input
@@ -133,9 +120,7 @@ export function CreateStoreOnboarding() {
             <Button type="submit" className="w-full" disabled={submitting}>
               {submitting ? "Creating store..." : "Launch Storefront"}
             </Button>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+      </form>
+    </OnboardingCard>
   );
 }

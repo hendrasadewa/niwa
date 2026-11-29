@@ -14,6 +14,7 @@ import {
   Tag,
 } from "lucide-react";
 import { Progress } from "@niwa/ui/components";
+import { HeroSection } from "@niwa/ui/templates";
 import {
   Badge,
   Button,
@@ -64,79 +65,41 @@ export function StorefrontView({
     switch (id) {
       case "hero_banner": {
         const heroLinks = (store.social_links ?? []).slice(0, 6);
+        const hasBanner = Boolean(store.banner_url);
         return (
-          <section
+          <HeroSection
             key={id}
-            className="overflow-hidden rounded-[var(--radius-2xl)] border border-border bg-surface shadow-[var(--shadow-card)]"
-          >
-            {store.banner_url ? (
-              <div className="relative h-48 sm:h-64 w-full">
-                <img
-                  src={store.banner_url}
-                  alt={store.name}
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
-                <div className="absolute bottom-0 left-0 right-0 p-6 text-white">
-                  <h1 className="font-serif text-3xl sm:text-4xl font-medium">
-                    {store.name}
-                  </h1>
-                  {store.bio && (
-                    <p className="mt-1.5 max-w-2xl text-sm text-white/90">
-                      {store.bio}
-                    </p>
-                  )}
-                  {heroLinks.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {heroLinks.map((link, idx) => (
-                        <a
-                          key={`${link.platform}-${idx}`}
-                          href={link.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-xs transition-colors hover:bg-white/25"
-                        >
-                          {link.label ||
-                            STORE_LINK_PLATFORMS[link.platform]?.label ||
-                            link.platform}
-                          <ExternalLink className="h-2.5 w-2.5 opacity-80" />
-                        </a>
-                      ))}
-                    </div>
-                  )}
+            variant="banner"
+            backgroundImage={store.banner_url || undefined}
+            backgroundAlt={store.name}
+            className={hasBanner ? undefined : "bg-primary-soft/45"}
+            title={store.name}
+            description={store.bio || undefined}
+            footer={
+              heroLinks.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {heroLinks.map((link, idx) => (
+                    <a
+                      key={`${link.platform}-${idx}`}
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={
+                        hasBanner
+                          ? "inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-xs transition-colors hover:bg-white/25"
+                          : "inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/90 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary-soft-foreground"
+                      }
+                    >
+                      {link.label ||
+                        STORE_LINK_PLATFORMS[link.platform]?.label ||
+                        link.platform}
+                      <ExternalLink className="h-3 w-3 opacity-75" />
+                    </a>
+                  ))}
                 </div>
-              </div>
-            ) : (
-              <div className="bg-primary-soft/45 p-6 sm:p-10">
-                <h1 className="font-serif text-3xl sm:text-4xl font-medium">
-                  {store.name}
-                </h1>
-                {store.bio && (
-                  <p className="mt-2 max-w-2xl text-sm sm:text-base text-muted-foreground leading-relaxed">
-                    {store.bio}
-                  </p>
-                )}
-                {heroLinks.length > 0 && (
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {heroLinks.map((link, idx) => (
-                      <a
-                        key={`${link.platform}-${idx}`}
-                        href={link.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/90 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary-soft-foreground"
-                      >
-                        {link.label ||
-                          STORE_LINK_PLATFORMS[link.platform]?.label ||
-                          link.platform}
-                        <ExternalLink className="h-3 w-3 opacity-65" />
-                      </a>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
+              ) : undefined
+            }
+          />
         );
       }
 

@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BarcodeScannerProvider } from "react-barcode-scanner";
+import { WorkbenchShell } from "@niwa/ui/templates";
 import {
   BookDetailCard,
   CameraViewport,
@@ -29,47 +30,21 @@ function BookScannerContent() {
   } = useBookScanner();
 
   return (
-    <div className="min-h-screen bg-background text-foreground font-sans antialiased flex flex-col">
-      <BookScannerMeta />
-
-      <ScannerHeader
-        cameraStatus={scanner.cameraStatus}
-        historyCount={history.length}
-        onClearHistory={handleClearHistory}
-      />
-
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_330px] divide-y lg:divide-y-0 lg:divide-x divide-border">
-        <main className="flex flex-col min-w-0">
-          <CameraViewport
+    <WorkbenchShell
+      mode="split"
+      sidebarPosition="right"
+      sidebarWidth="330px"
+      header={
+        <>
+          <BookScannerMeta />
+          <ScannerHeader
             cameraStatus={scanner.cameraStatus}
-            cameraError={scanner.cameraError}
-            facingMode={scanner.facingMode}
-            lastRawBarcode={scanner.lastRawBarcode}
-            supportedFormats={scanner.supportedFormats}
-            activeIsbn={activeIsbn}
-            manualInput={manualInput}
-            validationError={validationError}
-            onChangeManualInput={setManualInput}
-            onManualSubmit={handleManualSubmit}
-            onSelectPreset={selectIsbn}
-            onStartCamera={scanner.startCamera}
-            onStopCamera={scanner.stopCamera}
-            onToggleFacingMode={scanner.toggleFacingMode}
-            onCapture={scanner.handleCapture}
-            onCameraError={scanner.handleCameraError}
-            onScanError={scanner.handleScanError}
-            onScanImageFile={(file) => void scanner.scanImageFile(file)}
+            historyCount={history.length}
+            onClearHistory={handleClearHistory}
           />
-
-          <BookDetailCard
-            activeIsbn={activeIsbn}
-            book={book}
-            isLoading={isLoadingBook}
-            isCachedHit={isCachedHit}
-            error={bookError}
-          />
-        </main>
-
+        </>
+      }
+      sidebar={
         <ScanHistoryList
           history={history}
           activeIsbn={activeIsbn}
@@ -79,8 +54,37 @@ function BookScannerContent() {
           }}
           onRemoveBook={handleRemoveFromHistory}
         />
-      </div>
-    </div>
+      }
+    >
+      <CameraViewport
+        cameraStatus={scanner.cameraStatus}
+        cameraError={scanner.cameraError}
+        facingMode={scanner.facingMode}
+        lastRawBarcode={scanner.lastRawBarcode}
+        supportedFormats={scanner.supportedFormats}
+        activeIsbn={activeIsbn}
+        manualInput={manualInput}
+        validationError={validationError}
+        onChangeManualInput={setManualInput}
+        onManualSubmit={handleManualSubmit}
+        onSelectPreset={selectIsbn}
+        onStartCamera={scanner.startCamera}
+        onStopCamera={scanner.stopCamera}
+        onToggleFacingMode={scanner.toggleFacingMode}
+        onCapture={scanner.handleCapture}
+        onCameraError={scanner.handleCameraError}
+        onScanError={scanner.handleScanError}
+        onScanImageFile={(file) => void scanner.scanImageFile(file)}
+      />
+
+      <BookDetailCard
+        activeIsbn={activeIsbn}
+        book={book}
+        isLoading={isLoadingBook}
+        isCachedHit={isCachedHit}
+        error={bookError}
+      />
+    </WorkbenchShell>
   );
 }
 

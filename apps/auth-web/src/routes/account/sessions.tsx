@@ -4,10 +4,9 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
-  EmptyState,
   PageHeader,
 } from "@niwa/ui/components";
+import { ResourceListCard } from "@niwa/ui/templates";
 import { useAuth } from "../../context/auth-context";
 import {
   authApi,
@@ -128,9 +127,14 @@ export default function AccountSessionsRoute() {
       {errorMessage && <Alert variant="error">{errorMessage}</Alert>}
       {feedbackMessage && <Alert variant="success">{feedbackMessage}</Alert>}
 
-      <Card
-        title={`Signed-in devices (${sessions.length})`}
+      <ResourceListCard
+        title="Signed-in devices"
+        count={sessions.length}
         description="Sessions expire automatically after inactivity or when explicitly revoked."
+        loading={loading}
+        isEmpty={sessions.length === 0}
+        emptyTitle="No active sessions"
+        emptyDescription="Active sign-in sessions will appear here."
         actions={
           <Button
             variant="ghost"
@@ -142,18 +146,7 @@ export default function AccountSessionsRoute() {
           </Button>
         }
       >
-        {loading ? (
-          <p className="py-6 text-center text-xs text-muted-foreground">
-            Loading active sessions...
-          </p>
-        ) : sessions.length === 0 ? (
-          <EmptyState
-            title="No active sessions"
-            description="Active sign-in sessions will appear here."
-          />
-        ) : (
-          <div className="divide-y divide-border">
-            {sessions.map((session) => (
+        {sessions.map((session) => (
               <div
                 key={session.id}
                 className="flex flex-wrap items-start justify-between gap-4 py-4 first:pt-0 last:pb-0"
@@ -223,9 +216,7 @@ export default function AccountSessionsRoute() {
                 </Button>
               </div>
             ))}
-          </div>
-        )}
-      </Card>
+      </ResourceListCard>
     </div>
   );
 }

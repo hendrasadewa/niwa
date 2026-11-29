@@ -11,6 +11,7 @@ import {
   Package,
   Star,
 } from "lucide-react";
+import { EmptyState } from "@niwa/ui/components";
 import {
   Card,
   CardContent,
@@ -20,6 +21,7 @@ import {
   Button,
   Badge,
 } from "@niwa/ui/primitives";
+import { BackLink, DetailSplitLayout } from "@niwa/ui/templates";
 import { apiClient, getProductImageUrl } from "@/lib/api";
 import type { Product, ProductReview, ReviewSummary } from "@/types/api";
 import { formatCurrencyIDR, formatUnixDate } from "@/lib/utils";
@@ -59,12 +61,16 @@ export default function ProductDetailPage() {
   const product = productData?.product;
   if (!product) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center space-y-3">
-        <Package className="mx-auto h-10 w-10 text-muted-foreground" />
-        <h1 className="font-serif text-2xl font-medium">Product Not Found</h1>
-        <Button variant="outline" asChild>
-          <Link href="/">Back to Explore</Link>
-        </Button>
+      <div className="mx-auto max-w-xl px-4 py-16">
+        <EmptyState
+          icon={<Package className="h-5 w-5" />}
+          title="Product Not Found"
+          action={
+            <Button variant="outline" asChild>
+              <Link href="/">Back to Explore</Link>
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -74,18 +80,20 @@ export default function ProductDetailPage() {
   const reviews = reviewsData?.reviews ?? [];
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-      <div>
-        <Button variant="ghost" size="sm" className="gap-1.5" asChild>
+    <DetailSplitLayout
+      maxWidth="5xl"
+      ratio="1:1"
+      className="px-4 py-8 sm:px-6 lg:px-8"
+      topBar={
+        <BackLink variant="ghost" asChild>
           <Link href={`/stores/${product.store_id}`}>
             <ArrowLeft className="h-4 w-4" />
             Back to Storefront
           </Link>
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        <div className="aspect-square rounded-2xl border bg-muted overflow-hidden flex items-center justify-center">
+        </BackLink>
+      }
+      primary={
+        <div className="flex aspect-square items-center justify-center overflow-hidden rounded-2xl border bg-muted">
           {product.image_url ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -97,21 +105,22 @@ export default function ProductDetailPage() {
             <Package className="h-16 w-16 text-muted-foreground" />
           )}
         </div>
-
+      }
+      secondary={
         <div className="space-y-4">
           <div className="flex items-center gap-2">
             <Badge variant="secondary">Master Catalog Item</Badge>
             {product.is_archived && <Badge variant="outline">Archived</Badge>}
           </div>
 
-          <h1 className="font-serif text-2xl sm:text-3xl font-medium tracking-[-0.015em]">
+          <h1 className="font-serif text-2xl font-medium tracking-[-0.015em] sm:text-3xl">
             {product.name}
           </h1>
 
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1 text-warning">
               <Star className="h-4 w-4 fill-current" />
-              <span className="font-bold text-sm text-foreground">
+              <span className="text-sm font-bold text-foreground">
                 {summary.average_rating.toFixed(1)}
               </span>
             </div>
@@ -138,61 +147,63 @@ export default function ProductDetailPage() {
             </Link>
           </Button>
         </div>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">
-            <MessageSquare className="h-5 w-5" />
-            Verified Post-Delivery Customer Reviews ({summary.total_reviews})
-          </CardTitle>
-          <CardDescription>
-            Reviews can only be submitted by members after their pre-order is
-            marked as &ldquo;Received by Customer&rdquo;.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {reviewsLoading ? (
-            <div className="py-8 flex justify-center">
-              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-            </div>
-          ) : reviews.length === 0 ? (
-            <div className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
-              No reviews submitted for this product yet.
-            </div>
-          ) : (
-            <div className="divide-y">
-              {reviews.map((rev) => (
-                <div key={rev.id} className="py-4 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-sm">
-                      {rev.customer_name}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {formatUnixDate(rev.created_at)}
-                    </span>
+      }
+      footer={
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <MessageSquare className="h-5 w-5" />
+              Verified Post-Delivery Customer Reviews ({summary.total_reviews})
+            </CardTitle>
+            <CardDescription>
+              Reviews can only be submitted by members after their pre-order is
+              marked as &ldquo;Received by Customer&rdquo;.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {reviewsLoading ? (
+              <div className="flex justify-center py-8">
+                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              </div>
+            ) : reviews.length === 0 ? (
+              <EmptyState
+                title="No reviews yet"
+                description="No reviews submitted for this product yet."
+              />
+            ) : (
+              <div className="divide-y">
+                {reviews.map((rev) => (
+                  <div key={rev.id} className="space-y-1.5 py-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-semibold">
+                        {rev.customer_name}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {formatUnixDate(rev.created_at)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-0.5 text-warning">
+                      {Array.from({ length: 5 }).map((_, idx) => (
+                        <Star
+                          key={idx}
+                          className={`h-3.5 w-3.5 ${
+                            idx < rev.rating
+                              ? "fill-current"
+                              : "text-muted-foreground/30"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <p className="pt-1 text-sm text-foreground/90">
+                      {rev.comment}
+                    </p>
                   </div>
-                  <div className="flex items-center gap-0.5 text-warning">
-                    {Array.from({ length: 5 }).map((_, idx) => (
-                      <Star
-                        key={idx}
-                        className={`h-3.5 w-3.5 ${
-                          idx < rev.rating
-                            ? "fill-current"
-                            : "text-muted-foreground/30"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <p className="text-sm text-foreground/90 pt-1">
-                    {rev.comment}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      }
+    />
   );
 }

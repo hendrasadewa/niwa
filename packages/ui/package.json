@@ -11,6 +11,7 @@
   "exports": {
     "./components": "./src/components/index.ts",
     "./primitives": "./src/primitives/index.ts",
+    "./templates": "./src/templates/index.ts",
     "./hooks": "./src/hooks/index.ts",
     "./tokens": "./src/tokens/index.ts",
     "./styles/tokens.css": "./src/styles/tokens.css",

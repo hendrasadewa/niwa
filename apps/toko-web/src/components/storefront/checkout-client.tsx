@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarClock, ShoppingBag, Tag, Trash2 } from "lucide-react";
+import { EmptyState } from "@niwa/ui/components";
 import {
   Badge,
   Button,
@@ -17,6 +18,7 @@ import {
   Textarea,
 } from "@niwa/ui/primitives";
 import { useToast } from "@niwa/ui/hooks";
+import { BackLink } from "@niwa/ui/templates";
 import type {
   OrderDto,
   PaymentPlan,
@@ -151,20 +153,17 @@ export function CheckoutClient({
 
   if (!isPreorder && cartItems.length === 0) {
     return (
-      <div className="mx-auto max-w-lg py-10 text-center space-y-4">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-surface-muted text-muted-foreground">
-          <ShoppingBag className="h-6 w-6" />
-        </div>
-        <h1 className="font-serif text-2xl font-medium">
-          Your Ready Stock cart is empty
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Add ready-stock products from {store.name}, or pick an open pre-order
-          batch directly from the storefront.
-        </p>
-        <Button asChild>
-          <Link href={`/store/${store.slug}`}>Browse {store.name}</Link>
-        </Button>
+      <div className="mx-auto max-w-lg py-10">
+        <EmptyState
+          icon={<ShoppingBag className="h-5 w-5" />}
+          title="Your Ready Stock cart is empty"
+          description={`Add ready-stock products from ${store.name}, or pick an open pre-order batch directly from the storefront.`}
+          action={
+            <Button asChild>
+              <Link href={`/store/${store.slug}`}>Browse {store.name}</Link>
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -172,12 +171,12 @@ export function CheckoutClient({
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-2">
-        <Button variant="ghost" size="sm" asChild>
+        <BackLink variant="ghost" asChild>
           <Link href={`/store/${store.slug}`}>
-            <ArrowLeft className="mr-1.5 h-4 w-4" />
+            <ArrowLeft className="h-4 w-4" />
             Back to {store.name}
           </Link>
-        </Button>
+        </BackLink>
         <Badge variant="secondary">
           {isPreorder ? "Pre-order Batch Checkout" : "Ready Stock Cart Checkout"}
         </Badge>

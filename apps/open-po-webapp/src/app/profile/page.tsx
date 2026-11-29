@@ -38,7 +38,8 @@ import {
   Button,
   Badge,
 } from "@niwa/ui/primitives";
-import { ColorSchemeToggle, PageHeader } from "@niwa/ui/components";
+import { PageHeader } from "@niwa/ui/components";
+import { AppearanceCard, AuthGateCard } from "@niwa/ui/templates";
 import { useAuth } from "@/providers/auth-provider";
 import { apiClient, ApiError, setAuthToken } from "@/lib/api";
 import type { ChangePasswordResponse, User } from "@/types/api";
@@ -147,30 +148,21 @@ export default function ProfilePage() {
     }
   }
 
-  if (isLoading) {
+  if (isLoading || !user) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="mx-auto flex min-h-[55vh] max-w-md items-center justify-center px-4 py-12">
-        <Card className="w-full text-center">
-          <CardHeader>
-            <CardTitle className="text-xl">Sign in required</CardTitle>
-            <CardDescription>
-              Sign in with your Niwa account to view and edit your profile and
-              default shipping address.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+      <AuthGateCard
+        loading={isLoading}
+        icon={<UserIcon className="h-5 w-5" />}
+        title="Sign in required"
+        description="Sign in with your Niwa account to view and edit your profile and default shipping address."
+        actions={
+          <>
             <Button
               onClick={() =>
                 loginWithSso(
-                  typeof window !== "undefined" ? window.location.href : undefined
+                  typeof window !== "undefined"
+                    ? window.location.href
+                    : undefined
                 )
               }
             >
@@ -179,9 +171,9 @@ export default function ProfilePage() {
             <Button variant="outline" asChild>
               <Link href="/">Browse Waves</Link>
             </Button>
-          </CardContent>
-        </Card>
-      </div>
+          </>
+        }
+      />
     );
   }
 
@@ -295,17 +287,10 @@ export default function ProfilePage() {
         </Card>
 
         <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Appearance</CardTitle>
-              <CardDescription>
-                Follow your device theme or pin light or dark mode.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ColorSchemeToggle />
-            </CardContent>
-          </Card>
+          <AppearanceCard
+            description="Follow your device theme or pin light or dark mode."
+            helperText={undefined}
+          />
 
           <Card>
             <CardHeader>

@@ -30,6 +30,7 @@ import {
   Badge,
 } from "@niwa/ui/primitives";
 import { PageHeader } from "@niwa/ui/components";
+import { AuthGateCard } from "@niwa/ui/templates";
 import { apiClient, ApiError } from "@/lib/api";
 import { useAuth } from "@/providers/auth-provider";
 import type { OrderItemRecord, OrderRecord } from "@/types/api";
@@ -120,30 +121,21 @@ export default function MemberOrdersPage() {
 
   const orders = data?.orders ?? [];
 
-  if (authLoading) {
+  if (authLoading || !isAuthenticated) {
     return (
-      <div className="flex min-h-[55vh] items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <div className="mx-auto flex min-h-[55vh] max-w-md items-center justify-center px-4 py-12">
-        <Card className="w-full text-center">
-          <CardHeader>
-            <CardTitle className="text-xl">Sign in to view your orders</CardTitle>
-            <CardDescription>
-              Sign in with your Niwa account to view your pre-order history, or
-              track a guest order by code or WhatsApp number.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+      <AuthGateCard
+        loading={authLoading}
+        icon={<Receipt className="h-5 w-5" />}
+        title="Sign in to view your orders"
+        description="Sign in with your Niwa account to view your pre-order history, or track a guest order by code or WhatsApp number."
+        actions={
+          <>
             <Button
               onClick={() =>
                 loginWithSso(
-                  typeof window !== "undefined" ? window.location.href : undefined
+                  typeof window !== "undefined"
+                    ? window.location.href
+                    : undefined
                 )
               }
             >
@@ -152,9 +144,9 @@ export default function MemberOrdersPage() {
             <Button variant="outline" asChild>
               <Link href="/track">Track Guest Order</Link>
             </Button>
-          </CardContent>
-        </Card>
-      </div>
+          </>
+        }
+      />
     );
   }
 

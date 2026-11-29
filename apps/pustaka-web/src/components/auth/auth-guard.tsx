@@ -4,17 +4,11 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, LogIn } from "lucide-react";
-import { Spinner } from "@niwa/ui/components";
-import { useAuth } from "@/providers/auth-provider";
 import { useToast } from "@niwa/ui/hooks";
-import {
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@niwa/ui/primitives";
+import { Button } from "@niwa/ui/primitives";
+import { AuthGateCard } from "@niwa/ui/templates";
+import { useAuth } from "@/providers/auth-provider";
+
 export interface AuthGuardProps {
   children: React.ReactNode;
   requireAdmin?: boolean;
@@ -38,39 +32,26 @@ export function AuthGuard({ children, requireAdmin = false }: AuthGuardProps) {
     }
   }, [isAdmin, isAuthenticated, isLoading, requireAdmin, router, toast]);
 
-  if (isLoading) {
+  if (isLoading || !isAuthenticated) {
     return (
-      <div
-        role="status"
-        aria-live="polite"
-        className="flex min-h-[50vh] w-full flex-col items-center justify-center gap-3 text-muted-foreground"
-      >
-        <Spinner size="md" />
-        <p className="text-xs font-medium">Verifying session...</p>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <div className="mx-auto flex min-h-[50vh] max-w-md items-center justify-center py-8">
-        <Card className="w-full text-center">
-          <CardHeader className="items-center">
-            <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-primary-soft text-primary-soft-foreground">
-              <Lock className="h-5 w-5" />
-            </div>
-            <CardTitle className="text-xl">Sign in required</CardTitle>
-            <CardDescription>
-              {requireAdmin
-                ? "Sign in with an administrator Niwa account to access the Admin Console."
-                : "Sign in with your Niwa account to view your profile and personal reading settings."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+      <AuthGateCard
+        loading={isLoading}
+        loadingLabel="Verifying session..."
+        icon={<Lock className="h-5 w-5" />}
+        title="Sign in required"
+        description={
+          requireAdmin
+            ? "Sign in with an administrator Niwa account to access the Admin Console."
+            : "Sign in with your Niwa account to view your profile and personal reading settings."
+        }
+        actions={
+          <>
             <Button
               onClick={() =>
                 loginWithSso(
-                  typeof window !== "undefined" ? window.location.href : undefined
+                  typeof window !== "undefined"
+                    ? window.location.href
+                    : undefined
                 )
               }
             >
@@ -80,9 +61,9 @@ export function AuthGuard({ children, requireAdmin = false }: AuthGuardProps) {
             <Button variant="outline" asChild>
               <Link href="/books">Browse Catalog</Link>
             </Button>
-          </CardContent>
-        </Card>
-      </div>
+          </>
+        }
+      />
     );
   }
 

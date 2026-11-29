@@ -24,6 +24,7 @@ import type {
 } from "@/types/api";
 import { ApiError, apiClient } from "@/lib/api";
 import { useToast } from "@niwa/ui/hooks";
+import { HeroSection } from "@niwa/ui/templates";
 import { AppShell } from "@/components/layout/app-shell";
 import { LibraryBooksTab } from "@/components/libraries/library-books-tab";
 import { LibraryBookshelvesTab } from "@/components/libraries/library-bookshelves-tab";
@@ -185,54 +186,45 @@ export default function LibraryWorkspacePage() {
           </Card>
         ) : (
           <>
-            <Card>
-              <CardContent className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-start sm:p-6">
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge
-                      variant={
-                        library.visibility === "public"
-                          ? "secondary"
-                          : "outline"
-                      }
-                      className="gap-1"
-                    >
-                      {library.visibility === "public" ? (
-                        <Globe className="h-3 w-3" />
-                      ) : (
-                        <Lock className="h-3 w-3" />
-                      )}
-                      {library.visibility === "public" ? "Public" : "Private"}
-                    </Badge>
-                    {isOwner && (
-                      <Badge className="gap-1">
-                        <Crown className="h-3 w-3" />
-                        Owner
-                      </Badge>
+            <HeroSection
+              variant="banner"
+              badges={
+                <>
+                  <Badge
+                    variant={
+                      library.visibility === "public" ? "secondary" : "outline"
+                    }
+                    className="gap-1"
+                  >
+                    {library.visibility === "public" ? (
+                      <Globe className="h-3 w-3" />
+                    ) : (
+                      <Lock className="h-3 w-3" />
                     )}
-                    {isMember && <Badge variant="secondary">Member</Badge>}
-                  </div>
-
-                  <h1 className="font-serif text-2xl font-medium tracking-[-0.015em] text-foreground sm:text-3xl">
-                    {library.name}
-                  </h1>
-
-                  {library.description && (
-                    <p className="max-w-2xl text-sm text-muted-foreground">
-                      {library.description}
-                    </p>
+                    {library.visibility === "public" ? "Public" : "Private"}
+                  </Badge>
+                  {isOwner && (
+                    <Badge className="gap-1">
+                      <Crown className="h-3 w-3" />
+                      Owner
+                    </Badge>
                   )}
-
-                  <p className="text-xs text-muted-foreground">
-                    Owned by{" "}
-                    <span className="font-medium text-foreground">
-                      {library.owner_name}
-                    </span>{" "}
-                    · <span className="font-mono">/{library.slug}</span>
-                  </p>
-                </div>
-
-                {isMember && (
+                  {isMember && <Badge variant="secondary">Member</Badge>}
+                </>
+              }
+              title={library.name}
+              description={library.description || undefined}
+              footer={
+                <p className="text-xs text-muted-foreground">
+                  Owned by{" "}
+                  <span className="font-medium text-foreground">
+                    {library.owner_name}
+                  </span>{" "}
+                  · <span className="font-mono">/{library.slug}</span>
+                </p>
+              }
+              actions={
+                isMember ? (
                   <Button
                     variant="outline"
                     size="sm"
@@ -242,9 +234,9 @@ export default function LibraryWorkspacePage() {
                     <LogOut className="h-3.5 w-3.5" />
                     Leave Library
                   </Button>
-                )}
-              </CardContent>
-            </Card>
+                ) : undefined
+              }
+            />
 
             <div
               role="tablist"

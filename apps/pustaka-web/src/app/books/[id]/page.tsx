@@ -19,6 +19,7 @@ import {
 import type { Book, BookReview } from "@/types/api";
 import { apiClient } from "@/lib/api";
 import { AppShell } from "@/components/layout/app-shell";
+import { DetailSplitLayout } from "@niwa/ui/templates";
 import { BookCover } from "@/components/books/book-cover";
 import { ReadingProgressCard } from "@/components/books/reading-progress-card";
 import { BookReviewsSection } from "@/components/books/book-reviews-section";
@@ -99,9 +100,11 @@ export default function BookDetailPage() {
             </Button>
           </div>
         ) : (
-          <>
-            <div className="grid gap-8 md:grid-cols-12">
-              <div className="mx-auto w-full max-w-[240px] md:col-span-4 lg:col-span-3">
+          <DetailSplitLayout
+            maxWidth="full"
+            ratio="1:2"
+            primary={
+              <div className="mx-auto w-full max-w-[240px]">
                 <BookCover
                   bookId={book.id}
                   title={book.title}
@@ -110,8 +113,9 @@ export default function BookDetailPage() {
                   className="shadow-md"
                 />
               </div>
-
-              <div className="space-y-6 md:col-span-8 lg:col-span-9">
+            }
+            secondary={
+              <div className="space-y-6">
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
                     {book.library && (
@@ -185,10 +189,9 @@ export default function BookDetailPage() {
 
                 <ReadingProgressCard book={book} />
               </div>
-            </div>
-
-            <BookReviewsSection bookId={book.id} />
-          </>
+            }
+            footer={<BookReviewsSection bookId={book.id} />}
+          />
         )}
       </div>
     </AppShell>

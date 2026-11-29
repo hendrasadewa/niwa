@@ -6,12 +6,12 @@ import {
   Button,
   Card,
   Checkbox,
-  ColorSchemeToggle,
   FormField,
   PageHeader,
   PasswordInput,
   TextInput,
 } from "@niwa/ui/components";
+import { AppearanceCard, SettingsLayout } from "@niwa/ui/templates";
 import { PasskeysCard } from "../../components/passkeys-card";
 import { useAuth } from "../../context/auth-context";
 import {
@@ -172,20 +172,40 @@ export default function AccountProfileRoute() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader
-        kicker="Account"
-        title="Profile & Security"
-        description="Manage your Niwa identity details, appearance preference, and account security credentials."
-      />
+    <SettingsLayout
+      layout="stack"
+      maxWidth="3xl"
+      header={
+        <PageHeader
+          kicker="Account"
+          title="Profile & Security"
+          description="Manage your Niwa identity details, appearance preference, and account security credentials."
+        />
+      }
+    >
 
       {/* Email Verification Banner */}
       {user && !user.email_verified_at && (
-        <div className="rounded-[var(--radius-2xl)] border border-warning-border bg-warning-soft p-5 shadow-[var(--shadow-card)]">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-3">
+          <Alert
+            variant="warning"
+            action={
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleResendVerification}
+                disabled={resendingVerification}
+              >
+                {resendingVerification
+                  ? "Sending..."
+                  : "Resend verification email"}
+              </Button>
+            }
+          >
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <p className="font-serif text-base font-medium text-warning-foreground">
+                <p className="font-serif text-sm font-medium text-warning-foreground">
                   Verify your email address
                 </p>
                 <Badge variant="warning">Unverified</Badge>
@@ -195,28 +215,9 @@ export default function AccountProfileRoute() {
                 Niwa account and ensure reliable password recovery.
               </p>
             </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={handleResendVerification}
-              disabled={resendingVerification}
-            >
-              {resendingVerification
-                ? "Sending..."
-                : "Resend verification email"}
-            </Button>
-          </div>
-          {verifyMsg && (
-            <div className="mt-3">
-              <Alert variant="success">{verifyMsg}</Alert>
-            </div>
-          )}
-          {verifyErrorMsg && (
-            <div className="mt-3">
-              <Alert variant="error">{verifyErrorMsg}</Alert>
-            </div>
-          )}
+          </Alert>
+          {verifyMsg && <Alert variant="success">{verifyMsg}</Alert>}
+          {verifyErrorMsg && <Alert variant="error">{verifyErrorMsg}</Alert>}
         </div>
       )}
 
@@ -423,21 +424,10 @@ export default function AccountProfileRoute() {
       <PasskeysCard />
 
       {/* Appearance Settings */}
-      <Card
-        title="Appearance"
+      <AppearanceCard
         description="Choose how the Niwa Identity portal adapts to your display preference."
-      >
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-0.5">
-            <p className="text-xs font-medium text-foreground">Color scheme</p>
-            <p className="text-[11px] text-muted-foreground">
-              Follows your system appearance by default, or pin light or dark
-              mode.
-            </p>
-          </div>
-          <ColorSchemeToggle />
-        </div>
-      </Card>
+        helperText="Follows your system appearance by default, or pin light or dark mode."
+      />
 
       {/* Upcoming Security Features (Phase 6) */}
       <Card
@@ -466,6 +456,6 @@ export default function AccountProfileRoute() {
           ))}
         </div>
       </Card>
-    </div>
+    </SettingsLayout>
   );
 }

@@ -24,7 +24,8 @@ import {
   apiClient,
   setAuthToken,
 } from "@/lib/api";
-import { ColorSchemeToggle, PageHeader } from "@niwa/ui/components";
+import { PageHeader } from "@niwa/ui/components";
+import { AppearanceCard, StatCard, StatGrid } from "@niwa/ui/templates";
 import { useAuth } from "@/providers/auth-provider";
 import { useToast } from "@niwa/ui/hooks";
 import { AppShell } from "@/components/layout/app-shell";
@@ -212,36 +213,34 @@ export default function ProfilePage() {
                   Summary of books on your personal reading list.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="grid grid-cols-3 gap-4">
-                <div className="rounded-[var(--radius-xl)] border border-border bg-surface-muted/60 p-4 text-center">
-                  <BookCheck className="mx-auto mb-1.5 h-5 w-5 text-success" />
-                  <p className="font-serif text-2xl font-medium text-foreground">{completedItems.length}</p>
-                  <p className="text-xs text-muted-foreground">Books Read</p>
-                </div>
-                <div className="rounded-[var(--radius-xl)] border border-border bg-surface-muted/60 p-4 text-center">
-                  <BookOpen className="mx-auto mb-1.5 h-5 w-5 text-primary" />
-                  <p className="font-serif text-2xl font-medium text-foreground">{readingItems.length}</p>
-                  <p className="text-xs text-muted-foreground">Reading Now</p>
-                </div>
-                <div className="rounded-[var(--radius-xl)] border border-border bg-surface-muted/60 p-4 text-center">
-                  <BookOpen className="mx-auto mb-1.5 h-5 w-5 text-muted-foreground" />
-                  <p className="font-serif text-2xl font-medium text-foreground">{wantToReadItems.length}</p>
-                  <p className="text-xs text-muted-foreground">Want to Read</p>
-                </div>
+              <CardContent>
+                <StatGrid columns={3}>
+                  <StatCard
+                    variant="compact"
+                    icon={<BookCheck className="h-5 w-5 text-success" />}
+                    value={completedItems.length}
+                    label="Books Read"
+                  />
+                  <StatCard
+                    variant="compact"
+                    icon={<BookOpen className="h-5 w-5 text-primary" />}
+                    value={readingItems.length}
+                    label="Reading Now"
+                  />
+                  <StatCard
+                    variant="compact"
+                    icon={<BookOpen className="h-5 w-5 text-muted-foreground" />}
+                    value={wantToReadItems.length}
+                    label="Want to Read"
+                  />
+                </StatGrid>
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Appearance</CardTitle>
-                <CardDescription>
-                  Follow your device theme or pin light or dark mode.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ColorSchemeToggle />
-              </CardContent>
-            </Card>
+            <AppearanceCard
+              description="Follow your device theme or pin light or dark mode."
+              helperText={undefined}
+            />
 
             <Card>
               <CardHeader>

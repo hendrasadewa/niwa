@@ -4,7 +4,8 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { StandardPublicationDto } from "@niwa/blog-validators";
 import { CheckCircle2, ExternalLink, Save } from "lucide-react";
-import { Spinner } from "@niwa/ui/components";
+import { PageHeader, Spinner } from "@niwa/ui/components";
+import { SettingsLayout } from "@niwa/ui/templates";
 import { toast } from "@niwa/ui/hooks";
 import {
   Button,
@@ -59,16 +60,22 @@ function PublicationSettingsForm({
   });
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">
-          Standard.site Publication
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Configure the <code>site.standard.publication</code> record on your
-          ATProto PDS and verify two-way domain binding.
-        </p>
-      </div>
+    <SettingsLayout
+      layout="stack"
+      maxWidth="3xl"
+      header={
+        <PageHeader
+          kicker="Blog Studio"
+          title="Standard.site Publication"
+          description={
+            <>
+              Configure the <code>site.standard.publication</code> record on your
+              ATProto PDS and verify two-way domain binding.
+            </>
+          }
+        />
+      }
+    >
 
       {publication && (
         <Card>
@@ -160,7 +167,7 @@ function PublicationSettingsForm({
           </form>
         </CardContent>
       </Card>
-    </div>
+    </SettingsLayout>
   );
 }
 

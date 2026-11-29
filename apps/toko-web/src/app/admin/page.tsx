@@ -4,14 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
-  AlertCircle,
   ArrowRight,
   Coins,
   Receipt,
   TrendingUp,
   Wallet,
 } from "lucide-react";
-import { PageHeader, Skeleton } from "@niwa/ui/components";
+import { Alert, PageHeader, Skeleton } from "@niwa/ui/components";
+import { StatCard, StatGrid } from "@niwa/ui/templates";
 import {
   Badge,
   Button,
@@ -62,89 +62,63 @@ export default function AdminOverviewPage() {
       />
 
       {report && report.pending_verification_payments > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning-foreground">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>
-              <strong>{report.pending_verification_payments}</strong> payment
-              proof(s) waiting for manual verification.
-            </span>
-          </div>
-          <Button size="sm" variant="outline" asChild>
-            <Link href="/admin/orders">Review Now</Link>
-          </Button>
-        </div>
+        <Alert
+          variant="warning"
+          action={
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/admin/orders">Review Now</Link>
+            </Button>
+          }
+        >
+          <strong>{report.pending_verification_payments}</strong> payment
+          proof(s) waiting for manual verification.
+        </Alert>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {isLoading || !report ? (
-          Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-28 rounded-[var(--radius-xl)]" />
-          ))
-        ) : (
-          <>
-            <Card className="rounded-[var(--radius-xl)] border-border bg-surface shadow-[var(--shadow-card)]">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardDescription>Gross Revenue</CardDescription>
-                <Wallet className="h-4 w-4 text-primary" />
-              </CardHeader>
-              <CardContent>
-                <div className="font-serif text-2xl font-medium">
-                  {formatIdr(report.gross_revenue)}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  From {report.verified_orders} paid/fulfilled orders
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="rounded-[var(--radius-xl)] border-border bg-surface shadow-[var(--shadow-card)]">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardDescription>Total COGS</CardDescription>
-                <Coins className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="font-serif text-2xl font-medium">
-                  {formatIdr(report.total_cogs)}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Snapshot cost of goods sold
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="rounded-[var(--radius-xl)] border-border bg-surface shadow-[var(--shadow-card)]">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardDescription>Gross Margin</CardDescription>
-                <TrendingUp className="h-4 w-4 text-success" />
-              </CardHeader>
-              <CardContent>
-                <div className="font-serif text-2xl font-medium text-success-foreground">
-                  {formatIdr(report.gross_margin)}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {report.margin_percentage}% margin rate
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="rounded-[var(--radius-xl)] border-border bg-surface shadow-[var(--shadow-card)]">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardDescription>Total Orders</CardDescription>
-                <Receipt className="h-4 w-4 text-primary" />
-              </CardHeader>
-              <CardContent>
-                <div className="font-serif text-2xl font-medium">
-                  {report.total_orders}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Online microsite + WhatsApp/offline
-                </p>
-              </CardContent>
-            </Card>
-          </>
-        )}
-      </div>
+      <StatGrid columns={4}>
+        <StatCard
+          loading={isLoading || !report}
+          label="Gross Revenue"
+          icon={<Wallet className="h-4 w-4 text-primary" />}
+          value={report ? formatIdr(report.gross_revenue) : ""}
+          description={
+            report
+              ? `From ${report.verified_orders} paid/fulfilled orders`
+              : undefined
+          }
+        />
+        <StatCard
+          loading={isLoading || !report}
+          label="Total COGS"
+          icon={<Coins className="h-4 w-4 text-muted-foreground" />}
+          value={report ? formatIdr(report.total_cogs) : ""}
+          description="Snapshot cost of goods sold"
+        />
+        <StatCard
+          loading={isLoading || !report}
+          label="Gross Margin"
+          icon={<TrendingUp className="h-4 w-4 text-success" />}
+          value={
+            report ? (
+              <span className="text-success-foreground">
+                {formatIdr(report.gross_margin)}
+              </span>
+            ) : (
+              ""
+            )
+          }
+          description={
+            report ? `${report.margin_percentage}% margin rate` : undefined
+          }
+        />
+        <StatCard
+          loading={isLoading || !report}
+          label="Total Orders"
+          icon={<Receipt className="h-4 w-4 text-primary" />}
+          value={report ? report.total_orders : ""}
+          description="Online microsite + WhatsApp/offline"
+        />
+      </StatGrid>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="rounded-[var(--radius-xl)] border-border bg-surface shadow-[var(--shadow-card)]">

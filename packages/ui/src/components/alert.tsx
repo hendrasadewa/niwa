@@ -1,10 +1,11 @@
-import type { HTMLAttributes } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "../utils/cn";
 
 export type AlertVariant = "error" | "info" | "warning" | "success";
 
 export interface AlertProps extends HTMLAttributes<HTMLDivElement> {
   variant?: AlertVariant;
+  action?: ReactNode;
 }
 
 const variantClasses: Record<AlertVariant, string> = {
@@ -30,6 +31,7 @@ const variantIcons: Record<AlertVariant, string> = {
 
 export function Alert({
   variant = "info",
+  action,
   role,
   className,
   children,
@@ -57,7 +59,14 @@ export function Alert({
       >
         {variantIcons[variant]}
       </span>
-      <div className="min-w-0 flex-1">{children}</div>
+      {action ? (
+        <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 flex-1">{children}</div>
+          <div className="shrink-0">{action}</div>
+        </div>
+      ) : (
+        <div className="min-w-0 flex-1">{children}</div>
+      )}
     </div>
   );
 }

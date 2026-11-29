@@ -25,6 +25,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@niwa/ui/primitives";
+import { StatCard, StatGrid } from "@niwa/ui/templates";
 export default function AdminDashboardPage() {
   const { user } = useAuth();
 
@@ -55,17 +56,13 @@ export default function AdminDashboardPage() {
   return (
     <AdminShell>
       <div className="space-y-6">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Card className="min-w-0">
-            <CardHeader className="pb-2">
-              <CardDescription className="flex items-center justify-between gap-2">
-                <span>Platform Users</span>
-                <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
-              </CardDescription>
-              <CardTitle className="text-3xl">{usersList.length}</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-muted-foreground">
-              <span>Manage Pustaka RBAC roles</span>
+        <StatGrid columns={2}>
+          <StatCard
+            label="Platform Users"
+            icon={<Users className="h-4 w-4" />}
+            value={usersList.length}
+            description="Manage Pustaka RBAC roles"
+            footerAction={
               <Link
                 href="/admin/users"
                 className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
@@ -73,21 +70,14 @@ export default function AdminDashboardPage() {
                 Users &amp; Roles
                 <ArrowRight className="h-3 w-3" />
               </Link>
-            </CardContent>
-          </Card>
-
-          <Card className="min-w-0">
-            <CardHeader className="pb-2">
-              <CardDescription className="flex items-center justify-between gap-2">
-                <span>Libraries You Own</span>
-                <LibraryIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
-              </CardDescription>
-              <CardTitle className="text-3xl">
-                {ownedLibraries.length}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-muted-foreground">
-              <span>Books, shelves, members &amp; invites</span>
+            }
+          />
+          <StatCard
+            label="Libraries You Own"
+            icon={<LibraryIcon className="h-4 w-4" />}
+            value={ownedLibraries.length}
+            description="Books, shelves, members & invites"
+            footerAction={
               <Link
                 href="/libraries"
                 className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
@@ -95,9 +85,9 @@ export default function AdminDashboardPage() {
                 Open Libraries
                 <ArrowRight className="h-3 w-3" />
               </Link>
-            </CardContent>
-          </Card>
-        </div>
+            }
+          />
+        </StatGrid>
 
         <Card>
           <CardHeader>

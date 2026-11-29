@@ -39,6 +39,11 @@ import {
 } from "@niwa/ui/primitives";
 import { useAuth } from "@/providers/auth-provider";
 import { apiClient, ApiError, setAuthToken } from "@/lib/api";
+import {
+  OnboardingCard,
+  StatCard,
+  StatGrid,
+} from "@niwa/ui/templates";
 import type {
   OrderRecord,
   PreOrderWave,
@@ -104,23 +109,13 @@ function CreateStoreOnboarding({
   }
 
   return (
-    <Card className="max-w-2xl mx-auto">
-      <CardHeader>
-        <div className="flex items-center gap-2.5">
-          <div className="h-10 w-10 rounded-lg bg-primary text-primary-foreground flex items-center justify-center">
-            <StoreIcon className="h-5 w-5" />
-          </div>
-          <div>
-            <CardTitle>Create Your UMKM Pre-Order Store</CardTitle>
-            <CardDescription>
-              Set up your store identity, WhatsApp contact, and manual transfer
-              payment instructions.
-            </CardDescription>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <Form {...form}>
+    <OnboardingCard
+      maxWidth="2xl"
+      icon={<StoreIcon className="h-5 w-5" />}
+      title="Create Your UMKM Pre-Order Store"
+      description="Set up your store identity, WhatsApp contact, and manual transfer payment instructions."
+    >
+      <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField
@@ -223,8 +218,7 @@ function CreateStoreOnboarding({
             </div>
           </form>
         </Form>
-      </CardContent>
-    </Card>
+    </OnboardingCard>
   );
 }
 
@@ -304,57 +298,32 @@ function SellerDashboardContent() {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Active Pre-Order Waves</CardDescription>
-            <CardTitle className="text-3xl font-bold">
-              {wavesLoading ? "..." : activeWaves.length}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            {waves.length} total campaign waves configured
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Master Catalog Products</CardDescription>
-            <CardTitle className="text-3xl font-bold">
-              {productsLoading
-                ? "..."
-                : products.filter((p) => !p.is_archived).length}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            {products.filter((p) => p.is_archived).length} archived products
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Orders In Fulfillment</CardDescription>
-            <CardTitle className="text-3xl font-bold">
-              {ordersLoading ? "..." : pendingFulfillment.length}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            {orders.length} total orders received
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Gross Pre-Order Volume</CardDescription>
-            <CardTitle className="text-2xl font-bold">
-              {ordersLoading ? "..." : formatCurrencyIDR(totalRevenue)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Across all pre-order batches
-          </CardContent>
-        </Card>
-      </div>
+      <StatGrid columns={4}>
+        <StatCard
+          loading={wavesLoading}
+          label="Active Pre-Order Waves"
+          value={activeWaves.length}
+          description={`${waves.length} total campaign waves configured`}
+        />
+        <StatCard
+          loading={productsLoading}
+          label="Master Catalog Products"
+          value={products.filter((p) => !p.is_archived).length}
+          description={`${products.filter((p) => p.is_archived).length} archived products`}
+        />
+        <StatCard
+          loading={ordersLoading}
+          label="Orders In Fulfillment"
+          value={pendingFulfillment.length}
+          description={`${orders.length} total orders received`}
+        />
+        <StatCard
+          loading={ordersLoading}
+          label="Gross Pre-Order Volume"
+          value={formatCurrencyIDR(totalRevenue)}
+          description="Across all pre-order batches"
+        />
+      </StatGrid>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2">

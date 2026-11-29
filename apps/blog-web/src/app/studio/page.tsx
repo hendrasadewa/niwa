@@ -10,13 +10,13 @@ import type {
   StandardPublicationDto,
 } from "@niwa/blog-validators";
 import {
-  AlertCircle,
   ExternalLink,
   FileEdit,
   Globe,
   Plus,
   Trash2,
 } from "lucide-react";
+import { Alert, EmptyState, PageHeader } from "@niwa/ui/components";
 import { toast } from "@niwa/ui/hooks";
 import {
   Badge,
@@ -28,6 +28,7 @@ import {
   CardTitle,
   Skeleton,
 } from "@niwa/ui/primitives";
+import { PillNav, PillNavItem } from "@niwa/ui/templates";
 import { apiClient, formatApiErrorMessage } from "@/lib/api";
 
 function formatTimestamp(secOrIso: number | string): string {
@@ -113,61 +114,57 @@ export default function StudioDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">
-            Writing Studio
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Private drafts live in D1; published posts live on your ATProto PDS.
-          </p>
-        </div>
-
-        <Button
-          onClick={() => createDraftMutation.mutate()}
-          disabled={createDraftMutation.isPending}
-        >
-          <Plus className="h-4 w-4" />
-          <span>New Draft</span>
-        </Button>
-      </div>
+      <PageHeader
+        kicker="Blog Studio"
+        title="Writing Studio"
+        description="Private drafts live in D1; published posts live on your ATProto PDS."
+        actions={
+          <Button
+            onClick={() => createDraftMutation.mutate()}
+            disabled={createDraftMutation.isPending}
+          >
+            <Plus className="h-4 w-4" />
+            <span>New Draft</span>
+          </Button>
+        }
+      />
 
       {!publicationQuery.isLoading && !publication && (
-        <div className="flex flex-col gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
-            <div>
-              <p className="text-sm font-medium text-foreground">
-                Standard.site publication is not initialized yet
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Create your <code>site.standard.publication</code> record before
-                publishing your first essay to ATProto.
-              </p>
-            </div>
-          </div>
-          <Button size="sm" variant="outline" asChild>
-            <Link href="/studio/settings">Initialize Publication</Link>
-          </Button>
-        </div>
+        <Alert
+          variant="warning"
+          action={
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/studio/settings">Initialize Publication</Link>
+            </Button>
+          }
+        >
+          <p className="font-medium">
+            Standard.site publication is not initialized yet
+          </p>
+          <p className="mt-0.5 opacity-90">
+            Create your <code>site.standard.publication</code> record before
+            publishing your first essay to ATProto.
+          </p>
+        </Alert>
       )}
 
-      <div className="flex items-center gap-2 border-b border-border pb-3">
-        <Button
-          size="sm"
-          variant={activeTab === "drafts" ? "default" : "ghost"}
+      <PillNav
+        label="Studio posts filter"
+        className="border-b border-border pb-3"
+      >
+        <PillNavItem
+          active={activeTab === "drafts"}
           onClick={() => setActiveTab("drafts")}
         >
           Drafts ({drafts.length})
-        </Button>
-        <Button
-          size="sm"
-          variant={activeTab === "published" ? "default" : "ghost"}
+        </PillNavItem>
+        <PillNavItem
+          active={activeTab === "published"}
           onClick={() => setActiveTab("published")}
         >
           Published on ATProto ({posts.length})
-        </Button>
-      </div>
+        </PillNavItem>
+      </PillNav>
 
       {activeTab === "drafts" ? (
         draftsQuery.isLoading ? (
@@ -176,21 +173,17 @@ export default function StudioDashboardPage() {
             <Skeleton className="h-24 w-full rounded-xl" />
           </div>
         ) : drafts.length === 0 ? (
-          <Card>
-            <CardHeader>
-              <CardTitle className="font-serif text-xl">No drafts yet</CardTitle>
-              <CardDescription>
-                Start a private Markdown draft and publish it to your ATProto PDS
-                whenever it is ready.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+          <EmptyState
+            icon={<FileEdit className="h-5 w-5" />}
+            title="No drafts yet"
+            description="Start a private Markdown draft and publish it to your ATProto PDS whenever it is ready."
+            action={
               <Button onClick={() => createDraftMutation.mutate()}>
                 <Plus className="h-4 w-4" />
                 <span>Create first draft</span>
               </Button>
-            </CardContent>
-          </Card>
+            }
+          />
         ) : (
           <div className="space-y-3">
             {drafts.map((draft) => (
