@@ -1,10 +1,13 @@
 "use client";
 
 import * as React from "react";
-import type { ProductDto } from "@niwa/toko-validators";
+import type { ProductDto, ProductVariantDto } from "@niwa/toko-validators";
 
 export interface CartItem {
+  key: string; // `${productId}:${variantId}` or productId
   productId: string;
+  variantId?: string | null;
+  variantLabel?: string | null;
   slug: string;
   name: string;
   price: number;
@@ -24,18 +27,19 @@ interface CartContextValue {
   addReadyStockItem: (
     storeSlug: string,
     product: ProductDto,
-    quantity?: number
+    quantity?: number,
+    variant?: ProductVariantDto | null
   ) => void;
   updateQuantity: (
     storeSlug: string,
-    productId: string,
+    itemKey: string,
     quantity: number
   ) => void;
-  removeItem: (storeSlug: string, productId: string) => void;
+  removeItem: (storeSlug: string, itemKey: string) => void;
   clearStoreCart: (storeSlug: string) => void;
 }
 
-const STORAGE_KEY = "toko:ready-stock-cart:v1";
+const STORAGE_KEY = "toko:ready-stock-cart:v2";
 const EMPTY_CARTS: CartStoreState = {};
 
 let cachedRaw: string | null = null;
@@ -116,33 +120,64 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addReadyStockItem = React.useCallback(
-    (storeSlug: string, product: ProductDto, quantity = 1) => {
+    (
+      storeSlug: string,
+      product: ProductDto,
+      quantity = 1,
+      variant?: ProductVariantDto | null
+    ) => {
       if (product.type !== "ready_stock") return;
+      const chosenVariant =
+        variant ??
+        product.variants.find((v) => v.is_default && v.is_active) ??
+        product.variants.find((v) => v.is_active) ??
+        null;
+
+      const itemKey = chosenVariant
+        ? `${product.id}:${chosenVariant.id}`
+        : product.id;
+      const effectivePrice = chosenVariant
+        ? (chosenVariant.discounted_price ?? chosenVariant.current_price)
+        : (product.discounted_price ?? product.current_price);
+      const maxStock = chosenVariant
+        ? chosenVariant.stock_qty
+        : product.stock_qty;
+      const imageUrl =
+        chosenVariant?.image_url ?? product.image_urls[0] ?? null;
+
       const current = carts[storeSlug] ?? [];
-      const existing = current.find((i) => i.productId === product.id);
-      const effectivePrice = product.discounted_price ?? product.current_price;
+      const existing = current.find(
+        (i) => (i.key ?? i.productId) === itemKey
+      );
 
       const updated = existing
         ? current.map((i) =>
-            i.productId === product.id
+            (i.key ?? i.productId) === itemKey
               ? {
                   ...i,
                   price: effectivePrice,
-                  maxStock: product.stock_qty,
-                  quantity: Math.min(product.stock_qty, i.quantity + quantity),
+                  maxStock,
+                  imageUrl,
+                  quantity: Math.min(maxStock, i.quantity + quantity),
                 }
               : i
           )
         : [
             ...current,
             {
+              key: itemKey,
               productId: product.id,
+              variantId: chosenVariant?.id ?? null,
+              variantLabel:
+                chosenVariant && chosenVariant.label !== "Default"
+                  ? chosenVariant.label
+                  : null,
               slug: product.slug,
               name: product.name,
               price: effectivePrice,
-              imageUrl: product.image_urls[0] ?? null,
-              maxStock: product.stock_qty,
-              quantity: Math.min(product.stock_qty, Math.max(1, quantity)),
+              imageUrl,
+              maxStock,
+              quantity: Math.min(maxStock, Math.max(1, quantity)),
             },
           ];
 
@@ -152,13 +187,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateQuantity = React.useCallback(
-    (storeSlug: string, productId: string, quantity: number) => {
+    (storeSlug: string, itemKey: string, quantity: number) => {
       const current = carts[storeSlug] ?? [];
       const nextList =
         quantity <= 0
-          ? current.filter((i) => i.productId !== productId)
+          ? current.filter((i) => (i.key ?? i.productId) !== itemKey)
           : current.map((i) =>
-              i.productId === productId
+              (i.key ?? i.productId) === itemKey
                 ? { ...i, quantity: Math.min(i.maxStock, quantity) }
                 : i
             );
@@ -168,11 +203,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const removeItem = React.useCallback(
-    (storeSlug: string, productId: string) => {
+    (storeSlug: string, itemKey: string) => {
       const current = carts[storeSlug] ?? [];
       writeCartStore({
         ...carts,
-        [storeSlug]: current.filter((i) => i.productId !== productId),
+        [storeSlug]: current.filter((i) => (i.key ?? i.productId) !== itemKey),
       });
     },
     [carts]

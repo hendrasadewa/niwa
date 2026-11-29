@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Globe,
   MessageCircle,
+  Search,
   ShoppingBag,
   Sparkles,
   Store as StoreIcon,
@@ -23,9 +24,11 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Input,
 } from "@niwa/ui/primitives";
 import { useToast } from "@niwa/ui/hooks";
 import type {
+  CatalogProductTypeDto,
   PreorderBatchDto,
   ProductDto,
   PromotionDto,
@@ -40,14 +43,57 @@ export function StorefrontView({
   readyStockProducts,
   preorderBatches,
   activePromos,
+  productTypes = [],
+  tags = [],
 }: {
   store: StoreDto;
   readyStockProducts: ProductDto[];
   preorderBatches: PreorderBatchDto[];
   activePromos: PromotionDto[];
+  productTypes?: CatalogProductTypeDto[];
+  tags?: string[];
 }) {
   const { addReadyStockItem } = useCart();
   const { toast } = useToast();
+
+  const [catalogSearch, setCatalogSearch] = React.useState("");
+  const [selectedTypeId, setSelectedTypeId] = React.useState<string>("all");
+  const [selectedTag, setSelectedTag] = React.useState<string>("all");
+
+  // Only show product types that are actually used by ready-stock products
+  const usedProductTypes = React.useMemo(() => {
+    const usedIds = new Set(
+      readyStockProducts
+        .map((p) => p.product_type_id)
+        .filter((id): id is string => Boolean(id))
+    );
+    return productTypes.filter((pt) => usedIds.has(pt.id));
+  }, [readyStockProducts, productTypes]);
+
+  const usedTags = React.useMemo(() => {
+    const set = new Set<string>();
+    for (const p of readyStockProducts) {
+      for (const t of p.tags ?? []) set.add(t);
+    }
+    return tags.filter((t) => set.has(t));
+  }, [readyStockProducts, tags]);
+
+  const filteredReadyStock = React.useMemo(() => {
+    const q = catalogSearch.trim().toLowerCase();
+    return readyStockProducts.filter((p) => {
+      if (selectedTypeId !== "all" && p.product_type_id !== selectedTypeId) {
+        return false;
+      }
+      if (selectedTag !== "all" && !(p.tags ?? []).includes(selectedTag)) {
+        return false;
+      }
+      if (q) {
+        const hay = `${p.name} ${p.product_code} ${p.description} ${(p.tags ?? []).join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [readyStockProducts, selectedTypeId, selectedTag, catalogSearch]);
 
   const enabledSections = [...store.layout_config]
     .filter((s) => s.enabled)
@@ -269,25 +315,114 @@ export function StorefrontView({
       case "ready_stock_catalog":
         return (
           <section key={id} className="space-y-4">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                Ships Immediately
-              </p>
-              <h2 className="font-serif text-2xl font-medium">
-                Ready Stock Catalog
-              </h2>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                  Ships Immediately
+                </p>
+                <h2 className="font-serif text-2xl font-medium">
+                  Ready Stock Catalog
+                </h2>
+              </div>
+              {readyStockProducts.length > 0 && (
+                <div className="relative w-full sm:w-64">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    className="h-9 pl-8 text-xs"
+                    value={catalogSearch}
+                    onChange={(e) => setCatalogSearch(e.target.value)}
+                    placeholder="Search catalog..."
+                  />
+                </div>
+              )}
             </div>
 
-            {readyStockProducts.length === 0 ? (
+            {(usedProductTypes.length > 0 || usedTags.length > 0) && (
+              <div className="space-y-2">
+                {usedProductTypes.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTypeId("all")}
+                      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                        selectedTypeId === "all"
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-surface hover:bg-surface-muted"
+                      }`}
+                    >
+                      All Types
+                    </button>
+                    {usedProductTypes.map((pt) => (
+                      <button
+                        key={pt.id}
+                        type="button"
+                        onClick={() => setSelectedTypeId(pt.id)}
+                        className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          selectedTypeId === pt.id
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-surface hover:bg-surface-muted"
+                        }`}
+                      >
+                        {pt.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {usedTags.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Tag className="h-3 w-3 text-muted-foreground" />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTag("all")}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
+                        selectedTag === "all"
+                          ? "border-primary bg-primary-soft text-primary-soft-foreground font-medium"
+                          : "border-border bg-surface hover:bg-surface-muted"
+                      }`}
+                    >
+                      All tags
+                    </button>
+                    {usedTags.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() =>
+                          setSelectedTag(selectedTag === t ? "all" : t)
+                        }
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
+                          selectedTag === t
+                            ? "border-primary bg-primary-soft text-primary-soft-foreground font-medium"
+                            : "border-border bg-surface hover:bg-surface-muted"
+                        }`}
+                      >
+                        #{t}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {filteredReadyStock.length === 0 ? (
               <Card className="rounded-[var(--radius-xl)] border-border bg-surface p-6 text-center text-sm text-muted-foreground">
-                No ready-stock products available right now.
+                {readyStockProducts.length === 0
+                  ? "No ready-stock products available right now."
+                  : "No products match your selected filter."}
               </Card>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {readyStockProducts.map((product) => {
+                {filteredReadyStock.map((product) => {
                   const hasDiscount =
                     typeof product.discounted_price === "number" &&
-                    product.discounted_price < product.current_price;
+                    product.discounted_price < product.min_price;
+                  const activeVariants = (product.variants ?? []).filter(
+                    (v) => v.is_active
+                  );
+                  const hasMultipleVariants = activeVariants.length > 1;
+                  const hasPriceRange = product.min_price !== product.max_price;
+                  const colorSwatches = activeVariants
+                    .filter((v) => v.color)
+                    .slice(0, 5);
 
                   return (
                     <Card
@@ -315,6 +450,14 @@ export function StorefrontView({
                               {product.active_discount_label}
                             </Badge>
                           )}
+                          {product.product_type && (
+                            <Badge
+                              variant="secondary"
+                              className="absolute right-3 top-3 text-[10px]"
+                            >
+                              {product.product_type.name}
+                            </Badge>
+                          )}
                         </Link>
                         <CardHeader className="pb-2">
                           <CardTitle className="font-serif text-lg font-medium leading-snug">
@@ -328,6 +471,18 @@ export function StorefrontView({
                           <CardDescription className="line-clamp-2 text-xs">
                             {product.description}
                           </CardDescription>
+                          {colorSwatches.length > 0 && (
+                            <div className="flex items-center gap-1 pt-1">
+                              {colorSwatches.map((v) => (
+                                <span
+                                  key={v.id}
+                                  title={v.color!.name}
+                                  className="h-3.5 w-3.5 rounded-full border border-border"
+                                  style={{ backgroundColor: v.color!.hex }}
+                                />
+                              ))}
+                            </div>
+                          )}
                         </CardHeader>
                       </div>
 
@@ -335,34 +490,49 @@ export function StorefrontView({
                         <div className="flex items-baseline justify-between">
                           <div className="flex items-baseline gap-2">
                             <span className="font-semibold text-base">
+                              {hasPriceRange ? "From " : ""}
                               {formatIdr(
-                                product.discounted_price ??
-                                  product.current_price
+                                product.discounted_price ?? product.min_price
                               )}
                             </span>
                             {hasDiscount && (
                               <span className="text-xs text-muted-foreground line-through">
-                                {formatIdr(product.current_price)}
+                                {formatIdr(product.min_price)}
                               </span>
                             )}
                           </div>
                           <span className="text-xs text-muted-foreground">
-                            {product.stock_qty > 0
-                              ? `${product.stock_qty} in stock`
+                            {product.total_stock > 0
+                              ? `${product.total_stock} in stock`
                               : "Out of stock"}
                           </span>
                         </div>
-                        <Button
-                          size="sm"
-                          className="w-full"
-                          disabled={product.stock_qty <= 0}
-                          onClick={() => handleAddToCart(product)}
-                        >
-                          <ShoppingBag className="mr-1.5 h-3.5 w-3.5" />
-                          {product.stock_qty > 0
-                            ? "Add to Cart"
-                            : "Out of Stock"}
-                        </Button>
+                        {hasMultipleVariants ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="w-full"
+                            asChild
+                          >
+                            <Link
+                              href={`/store/${store.slug}/products/${product.slug}`}
+                            >
+                              Select Options ({activeVariants.length})
+                            </Link>
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            className="w-full"
+                            disabled={product.total_stock <= 0}
+                            onClick={() => handleAddToCart(product)}
+                          >
+                            <ShoppingBag className="mr-1.5 h-3.5 w-3.5" />
+                            {product.total_stock > 0
+                              ? "Add to Cart"
+                              : "Out of Stock"}
+                          </Button>
+                        )}
                       </CardContent>
                     </Card>
                   );

@@ -56,6 +56,7 @@ export default function AdminOrdersPage() {
     "whatsapp"
   );
   const [selectedProdId, setSelectedProdId] = React.useState("");
+  const [selectedVariantId, setSelectedVariantId] = React.useState("");
   const [qty, setQty] = React.useState("1");
   const [markAsPaid, setMarkAsPaid] = React.useState(true);
 
@@ -143,7 +144,13 @@ export default function AdminOrdersPage() {
         customer: { name: custName, phone: custPhone },
         channel,
         order_type: prod?.type ?? "ready_stock",
-        items: [{ product_id: selectedProdId, quantity: Number(qty) || 1 }],
+        items: [
+          {
+            product_id: selectedProdId,
+            ...(selectedVariantId ? { variant_id: selectedVariantId } : {}),
+            quantity: Number(qty) || 1,
+          },
+        ],
         payment_plan: "full",
         mark_as_paid: markAsPaid,
       });
@@ -280,7 +287,17 @@ export default function AdminOrdersPage() {
                           className="flex items-center justify-between text-xs"
                         >
                           <span>
-                            {item.product_name_snapshot} × {item.quantity}
+                            {item.product_name_snapshot}
+                            {item.variant_label_snapshot &&
+                            item.variant_label_snapshot !== "Default"
+                              ? ` (${item.variant_label_snapshot})`
+                              : ""}
+                            {item.product_code_snapshot ? (
+                              <span className="ml-1 font-mono text-[10px] text-muted-foreground">
+                                [{item.product_code_snapshot}]
+                              </span>
+                            ) : null}{" "}
+                            × {item.quantity}
                           </span>
                           <span className="font-medium">
                             {formatIdr(item.line_total)}
@@ -495,19 +512,58 @@ export default function AdminOrdersPage() {
             </div>
             <div className="space-y-1.5">
               <Label>Product</Label>
-              <Select value={selectedProdId} onValueChange={setSelectedProdId}>
+              <Select
+                value={selectedProdId}
+                onValueChange={(val) => {
+                  setSelectedProdId(val);
+                  const prod = (productsData?.products ?? []).find(
+                    (p) => p.id === val
+                  );
+                  const defVar =
+                    prod?.variants.find((v) => v.is_default) ??
+                    prod?.variants[0];
+                  setSelectedVariantId(defVar?.id ?? "");
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Choose product" />
                 </SelectTrigger>
                 <SelectContent>
                   {(productsData?.products ?? []).map((p) => (
                     <SelectItem key={p.id} value={p.id}>
-                      {p.name} ({formatIdr(p.current_price)})
+                      {p.product_code ? `[${p.product_code}] ` : ""}
+                      {p.name} ({formatIdr(p.min_price)})
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
+            {(() => {
+              const prod = (productsData?.products ?? []).find(
+                (p) => p.id === selectedProdId
+              );
+              if (!prod || prod.variants.length <= 1) return null;
+              return (
+                <div className="space-y-1.5">
+                  <Label>Variant</Label>
+                  <Select
+                    value={selectedVariantId}
+                    onValueChange={setSelectedVariantId}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Choose variant" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {prod.variants.map((v) => (
+                        <SelectItem key={v.id} value={v.id}>
+                          {v.label} ({formatIdr(v.current_price)})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              );
+            })()}
             <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-border bg-surface-muted p-3">
               <div>
                 <div className="text-sm font-medium">Mark as Paid</div>

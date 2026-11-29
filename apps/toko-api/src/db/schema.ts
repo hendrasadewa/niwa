@@ -1,6 +1,7 @@
 import {
   index,
   integer,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -30,6 +31,28 @@ export const stores = sqliteTable(
   ]
 );
 
+export const productTypes = sqliteTable(
+  "product_types",
+  {
+    id: text("id").primaryKey(),
+    store_id: text("store_id").references(() => stores.id, {
+      onDelete: "cascade",
+    }),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    is_system: integer("is_system", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    created_at: text("created_at").notNull(),
+    updated_at: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("product_types_store_id_idx").on(table.store_id),
+    uniqueIndex("product_types_store_slug_uidx").on(table.store_id, table.slug),
+  ]
+);
+
 export const products = sqliteTable(
   "products",
   {
@@ -37,10 +60,14 @@ export const products = sqliteTable(
     store_id: text("store_id")
       .notNull()
       .references(() => stores.id, { onDelete: "cascade" }),
+    product_code: text("product_code").notNull().default(""),
     slug: text("slug").notNull(),
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
     type: text("type").notNull(), // 'ready_stock' | 'preorder'
+    product_type_id: text("product_type_id").references(() => productTypes.id, {
+      onDelete: "set null",
+    }),
     stock_qty: integer("stock_qty").notNull().default(0),
     image_urls: text("image_urls").notNull().default("[]"),
     is_active: integer("is_active", { mode: "boolean" }).notNull().default(true),
@@ -49,7 +76,44 @@ export const products = sqliteTable(
   },
   (table) => [
     index("products_store_id_idx").on(table.store_id),
+    index("products_product_type_id_idx").on(table.product_type_id),
     uniqueIndex("products_store_slug_uidx").on(table.store_id, table.slug),
+    index("products_store_code_idx").on(table.store_id, table.product_code),
+  ]
+);
+
+export const productVariants = sqliteTable(
+  "product_variants",
+  {
+    id: text("id").primaryKey(),
+    product_id: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    store_id: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    sku: text("sku"),
+    label: text("label").notNull().default("Default"),
+    is_default: integer("is_default", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    is_active: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    stock_qty: integer("stock_qty").notNull().default(0),
+    color_name: text("color_name"),
+    color_hex: text("color_hex"),
+    size: text("size"),
+    weight_kg: real("weight_kg"),
+    dimensions_cm: text("dimensions_cm"), // JSON: { length, width, height }
+    custom_attributes: text("custom_attributes").notNull().default("[]"), // JSON: Array<{ key, value }>
+    image_url: text("image_url"),
+    sort_order: integer("sort_order").notNull().default(0),
+    created_at: text("created_at").notNull(),
+    updated_at: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("product_variants_product_id_idx").on(table.product_id),
+    index("product_variants_store_id_idx").on(table.store_id),
+    uniqueIndex("product_variants_store_sku_uidx").on(table.store_id, table.sku),
   ]
 );
 
@@ -60,6 +124,9 @@ export const productPrices = sqliteTable(
     product_id: text("product_id")
       .notNull()
       .references(() => products.id, { onDelete: "cascade" }),
+    variant_id: text("variant_id").references(() => productVariants.id, {
+      onDelete: "cascade",
+    }),
     price: integer("price").notNull(),
     cost_price: integer("cost_price").notNull().default(0),
     effective_from: text("effective_from").notNull(),
@@ -68,6 +135,60 @@ export const productPrices = sqliteTable(
   (table) => [
     index("product_prices_product_id_idx").on(table.product_id),
     index("product_prices_active_idx").on(table.product_id, table.effective_to),
+    index("product_prices_variant_active_idx").on(
+      table.variant_id,
+      table.effective_to
+    ),
+  ]
+);
+
+export const productTags = sqliteTable(
+  "product_tags",
+  {
+    id: text("id").primaryKey(),
+    store_id: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    product_id: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    tag: text("tag").notNull(),
+    created_at: text("created_at").notNull(),
+  },
+  (table) => [
+    index("product_tags_store_tag_idx").on(table.store_id, table.tag),
+    index("product_tags_product_id_idx").on(table.product_id),
+    uniqueIndex("product_tags_product_tag_uidx").on(table.product_id, table.tag),
+  ]
+);
+
+export const productAuditLogs = sqliteTable(
+  "product_audit_logs",
+  {
+    id: text("id").primaryKey(),
+    store_id: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    product_id: text("product_id").notNull(), // Plain text — survives product deletion
+    product_code_snapshot: text("product_code_snapshot").notNull().default(""),
+    product_name_snapshot: text("product_name_snapshot").notNull(),
+    variant_id: text("variant_id"),
+    variant_label_snapshot: text("variant_label_snapshot"),
+    actor_user_id: text("actor_user_id").notNull(),
+    actor_email: text("actor_email").notNull().default(""),
+    action: text("action").notNull(), // 'product.created' | 'product.updated' | 'product.deleted' | 'variant.created' | 'variant.updated' | 'variant.deleted' | 'variant.price_changed'
+    changes: text("changes").notNull().default("{}"), // JSON: Record<string, { before, after }>
+    created_at: text("created_at").notNull(),
+  },
+  (table) => [
+    index("product_audit_logs_store_created_idx").on(
+      table.store_id,
+      table.created_at
+    ),
+    index("product_audit_logs_product_created_idx").on(
+      table.product_id,
+      table.created_at
+    ),
   ]
 );
 
@@ -197,7 +318,12 @@ export const orderItems = sqliteTable(
     product_id: text("product_id")
       .notNull()
       .references(() => products.id, { onDelete: "restrict" }),
+    variant_id: text("variant_id").references(() => productVariants.id, {
+      onDelete: "set null",
+    }),
+    product_code_snapshot: text("product_code_snapshot"),
     product_name_snapshot: text("product_name_snapshot").notNull(),
+    variant_label_snapshot: text("variant_label_snapshot"),
     unit_price_snapshot: integer("unit_price_snapshot").notNull(),
     cost_price_snapshot: integer("cost_price_snapshot").notNull(),
     quantity: integer("quantity").notNull(),
@@ -226,8 +352,12 @@ export const orderPayments = sqliteTable(
 );
 
 export type StoreRow = typeof stores.$inferSelect;
+export type ProductTypeRow = typeof productTypes.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
+export type ProductVariantRow = typeof productVariants.$inferSelect;
 export type ProductPriceRow = typeof productPrices.$inferSelect;
+export type ProductTagRow = typeof productTags.$inferSelect;
+export type ProductAuditLogRow = typeof productAuditLogs.$inferSelect;
 export type PreorderBatchRow = typeof preorderBatches.$inferSelect;
 export type PromotionRow = typeof promotions.$inferSelect;
 export type CustomerRow = typeof customers.$inferSelect;

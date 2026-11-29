@@ -15,6 +15,13 @@
       "when": 1795907830998,
       "tag": "0001_amusing_overlord",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795961791323,
+      "tag": "0002_nappy_magdalene",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,8 @@
 import { Hono, type Context } from "hono";
+import {
+  ensureProductVariantsBackfilled,
+  ensureSystemProductTypesSeeded,
+} from "../db/seed";
 import { TokoErrors } from "../errors";
 import { authMiddleware } from "../middlewares/auth";
 import { requireRole } from "../middlewares/rbac";
@@ -6,24 +10,31 @@ import { createCustomerRepo } from "../repositories/customer";
 import { createOrderRepo } from "../repositories/order";
 import { createPreorderBatchRepo } from "../repositories/preorder-batch";
 import { createProductRepo } from "../repositories/product";
+import { createProductAuditRepo } from "../repositories/product-audit";
+import { createProductTypeRepo } from "../repositories/product-type";
 import { createPromotionRepo } from "../repositories/promotion";
 import { createStoreRepo } from "../repositories/store";
 import { createOrderService } from "../services/order";
 import { createPreorderBatchService } from "../services/preorder-batch";
 import { createProductService } from "../services/product";
+import { createProductTypeService } from "../services/product-type";
 import { createPromotionService } from "../services/promotion";
 import { createStoreService } from "../services/store";
 import type { AppEnv } from "../types/env";
 import {
+  CreateCatalogProductTypeSchema,
   CreatePreorderBatchSchema,
   CreateProductSchema,
+  CreateProductVariantSchema,
   CreatePromotionSchema,
   CreateStoreSchema,
   ManualOrderSchema,
+  UpdateCatalogProductTypeSchema,
   UpdateOrderStatusSchema,
   UpdatePreorderBatchSchema,
   UpdateProductPriceSchema,
   UpdateProductSchema,
+  UpdateProductVariantSchema,
   UpdatePromotionSchema,
   UpdateStoreSchema,
   VerifyPaymentSchema,
@@ -35,6 +46,8 @@ function getServices(c: Context<AppEnv>) {
   const db = c.get("db");
   const storeRepo = createStoreRepo(db);
   const productRepo = createProductRepo(db);
+  const productTypeRepo = createProductTypeRepo(db);
+  const productAuditRepo = createProductAuditRepo(db);
   const batchRepo = createPreorderBatchRepo(db);
   const promotionRepo = createPromotionRepo(db);
   const customerRepo = createCustomerRepo(db);
@@ -42,9 +55,15 @@ function getServices(c: Context<AppEnv>) {
 
   return {
     storeService: createStoreService({ storeRepo }),
+    productTypeService: createProductTypeService({
+      storeRepo,
+      productTypeRepo,
+    }),
     productService: createProductService({
       storeRepo,
       productRepo,
+      productTypeRepo,
+      productAuditRepo,
       promotionRepo,
     }),
     batchService: createPreorderBatchService({
@@ -73,6 +92,11 @@ export const adminRoutes = new Hono<AppEnv>();
 
 adminRoutes.use("*", authMiddleware);
 adminRoutes.use("*", requireRole("seller"));
+adminRoutes.use("*", async (c, next) => {
+  await ensureSystemProductTypesSeeded(c.get("db"));
+  await ensureProductVariantsBackfilled(c.get("db"));
+  await next();
+});
 
 // --- Stores ---
 adminRoutes.post("/stores", validate("json", CreateStoreSchema), async (c) => {
@@ -126,13 +150,110 @@ adminRoutes.post("/stores/:storeId/upload", async (c) => {
   return c.json({ url }, 201);
 });
 
-// --- Products & Historical Price Audit Log ---
-adminRoutes.get("/stores/:storeId/products", async (c) => {
+// --- Product Types (Seeded + Store Owner Custom) ---
+adminRoutes.get("/stores/:storeId/product-types", async (c) => {
+  const user = c.get("user")!;
+  const storeId = c.req.param("storeId");
+  const { productTypeService } = getServices(c);
+  const product_types = await productTypeService.listAdminForStore(
+    storeId,
+    user
+  );
+  return c.json({ product_types });
+});
+
+adminRoutes.post(
+  "/stores/:storeId/product-types",
+  validate("json", CreateCatalogProductTypeSchema),
+  async (c) => {
+    const user = c.get("user")!;
+    const storeId = c.req.param("storeId");
+    const body = c.req.valid("json");
+    const { productTypeService } = getServices(c);
+    const product_type = await productTypeService.createCustomType(
+      storeId,
+      user,
+      body
+    );
+    return c.json({ product_type }, 201);
+  }
+);
+
+adminRoutes.patch(
+  "/stores/:storeId/product-types/:typeId",
+  validate("json", UpdateCatalogProductTypeSchema),
+  async (c) => {
+    const user = c.get("user")!;
+    const storeId = c.req.param("storeId");
+    const typeId = c.req.param("typeId");
+    const body = c.req.valid("json");
+    const { productTypeService } = getServices(c);
+    const product_type = await productTypeService.updateCustomType(
+      storeId,
+      typeId,
+      user,
+      body
+    );
+    return c.json({ product_type });
+  }
+);
+
+adminRoutes.delete("/stores/:storeId/product-types/:typeId", async (c) => {
+  const user = c.get("user")!;
+  const storeId = c.req.param("storeId");
+  const typeId = c.req.param("typeId");
+  const { productTypeService } = getServices(c);
+  await productTypeService.deleteCustomType(storeId, typeId, user);
+  return c.json({ deleted: true });
+});
+
+// --- Product Tags & Store-wide Audit Logs ---
+adminRoutes.get("/stores/:storeId/product-tags", async (c) => {
   const user = c.get("user")!;
   const storeId = c.req.param("storeId");
   const { productService } = getServices(c);
-  const products = await productService.listAdminByStore(storeId, user);
+  const tags = await productService.listStoreTags(storeId, user);
+  return c.json({ tags });
+});
+
+adminRoutes.get("/stores/:storeId/product-audit-logs", async (c) => {
+  const user = c.get("user")!;
+  const storeId = c.req.param("storeId");
+  const action = c.req.query("action") || undefined;
+  const productId = c.req.query("productId") || undefined;
+  const { productService } = getServices(c);
+  const audit_logs = await productService.listStoreAuditLogs(storeId, user, {
+    action,
+    productId,
+  });
+  return c.json({ audit_logs });
+});
+
+// --- Products, Variants & Historical Price Audit Log ---
+adminRoutes.get("/stores/:storeId/products", async (c) => {
+  const user = c.get("user")!;
+  const storeId = c.req.param("storeId");
+  const type = c.req.query("type") || undefined;
+  const productTypeId = c.req.query("productTypeId") || undefined;
+  const tag = c.req.query("tag") || undefined;
+  const q = c.req.query("q") || undefined;
+  const { productService } = getServices(c);
+  const products = await productService.listAdminByStore(storeId, user, {
+    type,
+    productTypeId,
+    tag,
+    q,
+  });
   return c.json({ products });
+});
+
+adminRoutes.get("/stores/:storeId/products/:productId", async (c) => {
+  const user = c.get("user")!;
+  const storeId = c.req.param("storeId");
+  const productId = c.req.param("productId");
+  const { productService } = getServices(c);
+  const product = await productService.getAdminById(storeId, productId, user);
+  return c.json({ product });
 });
 
 adminRoutes.post(
@@ -175,6 +296,111 @@ adminRoutes.delete("/stores/:storeId/products/:productId", async (c) => {
   await productService.deleteProduct(storeId, productId, user);
   return c.json({ deleted: true });
 });
+
+adminRoutes.get("/stores/:storeId/products/:productId/audit-logs", async (c) => {
+  const user = c.get("user")!;
+  const storeId = c.req.param("storeId");
+  const productId = c.req.param("productId");
+  const { productService } = getServices(c);
+  const audit_logs = await productService.listProductAuditLogs(
+    storeId,
+    productId,
+    user
+  );
+  return c.json({ audit_logs });
+});
+
+adminRoutes.post(
+  "/stores/:storeId/products/:productId/variants",
+  validate("json", CreateProductVariantSchema),
+  async (c) => {
+    const user = c.get("user")!;
+    const storeId = c.req.param("storeId");
+    const productId = c.req.param("productId");
+    const body = c.req.valid("json");
+    const { productService } = getServices(c);
+    const variant = await productService.createVariant(
+      storeId,
+      productId,
+      user,
+      body
+    );
+    return c.json({ variant }, 201);
+  }
+);
+
+adminRoutes.patch(
+  "/stores/:storeId/products/:productId/variants/:variantId",
+  validate("json", UpdateProductVariantSchema),
+  async (c) => {
+    const user = c.get("user")!;
+    const storeId = c.req.param("storeId");
+    const productId = c.req.param("productId");
+    const variantId = c.req.param("variantId");
+    const body = c.req.valid("json");
+    const { productService } = getServices(c);
+    const variant = await productService.updateVariant(
+      storeId,
+      productId,
+      variantId,
+      user,
+      body
+    );
+    return c.json({ variant });
+  }
+);
+
+adminRoutes.delete(
+  "/stores/:storeId/products/:productId/variants/:variantId",
+  async (c) => {
+    const user = c.get("user")!;
+    const storeId = c.req.param("storeId");
+    const productId = c.req.param("productId");
+    const variantId = c.req.param("variantId");
+    const { productService } = getServices(c);
+    await productService.deleteVariant(storeId, productId, variantId, user);
+    return c.json({ deleted: true });
+  }
+);
+
+adminRoutes.get(
+  "/stores/:storeId/products/:productId/variants/:variantId/prices",
+  async (c) => {
+    const user = c.get("user")!;
+    const storeId = c.req.param("storeId");
+    const productId = c.req.param("productId");
+    const variantId = c.req.param("variantId");
+    const { productService } = getServices(c);
+    const prices = await productService.listVariantPriceHistory(
+      storeId,
+      productId,
+      variantId,
+      user
+    );
+    return c.json({ prices });
+  }
+);
+
+adminRoutes.post(
+  "/stores/:storeId/products/:productId/variants/:variantId/prices",
+  validate("json", UpdateProductPriceSchema),
+  async (c) => {
+    const user = c.get("user")!;
+    const storeId = c.req.param("storeId");
+    const productId = c.req.param("productId");
+    const variantId = c.req.param("variantId");
+    const body = c.req.valid("json");
+    const { productService } = getServices(c);
+    const price = await productService.rotateVariantPrice(
+      storeId,
+      productId,
+      variantId,
+      user,
+      body
+    );
+    return c.json({ price }, 201);
+  }
+);
 
 adminRoutes.get("/stores/:storeId/products/:productId/prices", async (c) => {
   const user = c.get("user")!;

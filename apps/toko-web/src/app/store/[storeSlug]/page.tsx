@@ -67,6 +67,8 @@ export default async function StorefrontPage({
         readyStockProducts={payload.ready_stock_products}
         preorderBatches={payload.preorder_batches}
         activePromos={payload.active_promos}
+        productTypes={payload.product_types ?? []}
+        tags={payload.tags ?? []}
       />
     </>
   );

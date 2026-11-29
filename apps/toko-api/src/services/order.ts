@@ -94,13 +94,31 @@ export function createOrderService(deps: {
       input: ReadyStockCheckoutInput
     ): Promise<OrderDto> {
       const store = await storeService.getBySlug(storeSlug);
-      const productIds = input.items.map((i) => i.product_id);
-      const [prodRows, prices] = await Promise.all([
+      const productIds = Array.from(new Set(input.items.map((i) => i.product_id)));
+      const [prodRows, allVariants, legacyPrices] = await Promise.all([
         productRepo.findByIds(productIds),
+        productRepo.listVariantsByProductIds(productIds),
         productRepo.listActivePricesForProducts(productIds),
       ]);
+      const variantIds = allVariants.map((v) => v.id);
+      const variantPrices =
+        variantIds.length > 0
+          ? await productRepo.listActivePricesForVariants(variantIds)
+          : [];
       const prodMap = new Map(prodRows.map((p) => [p.id, p]));
-      const priceMap = new Map(prices.map((p) => [p.product_id, p]));
+      const variantMap = new Map(allVariants.map((v) => [v.id, v]));
+      const defaultVariantByProduct = new Map<string, (typeof allVariants)[number]>();
+      for (const v of allVariants) {
+        if (!defaultVariantByProduct.has(v.product_id) || v.is_default) {
+          defaultVariantByProduct.set(v.product_id, v);
+        }
+      }
+      const variantPriceMap = new Map(
+        variantPrices
+          .filter((p) => p.variant_id)
+          .map((p) => [p.variant_id!, p])
+      );
+      const legacyPriceMap = new Map(legacyPrices.map((p) => [p.product_id, p]));
 
       const now = new Date().toISOString();
       const orderId = generateId("ord");
@@ -109,13 +127,20 @@ export function createOrderService(deps: {
         id: string;
         order_id: string;
         product_id: string;
+        variant_id: string | null;
+        product_code_snapshot: string | null;
         product_name_snapshot: string;
+        variant_label_snapshot: string | null;
         unit_price_snapshot: number;
         cost_price_snapshot: number;
         quantity: number;
         line_total: number;
       }> = [];
-      const stockDecrements: Array<{ productId: string; quantity: number }> = [];
+      const stockDecrements: Array<{
+        productId: string;
+        variantId?: string | null;
+        quantity: number;
+      }> = [];
 
       for (const reqItem of input.items) {
         const product = prodMap.get(reqItem.product_id);
@@ -125,11 +150,28 @@ export function createOrderService(deps: {
         if (product.type !== "ready_stock") {
           throw TokoErrors.productTypeMismatch("ready_stock");
         }
-        if (product.stock_qty < reqItem.quantity) {
-          throw TokoErrors.insufficientStock(product.name, product.stock_qty);
+
+        const variant = reqItem.variant_id
+          ? variantMap.get(reqItem.variant_id)
+          : defaultVariantByProduct.get(product.id);
+        if (
+          reqItem.variant_id &&
+          (!variant || variant.product_id !== product.id || !variant.is_active)
+        ) {
+          throw TokoErrors.variantNotFound();
         }
 
-        const activePrice = priceMap.get(product.id);
+        const availableStock = variant ? variant.stock_qty : product.stock_qty;
+        if (availableStock < reqItem.quantity) {
+          const itemName = variant
+            ? `${product.name} (${variant.label})`
+            : product.name;
+          throw TokoErrors.insufficientStock(itemName, availableStock);
+        }
+
+        const activePrice =
+          (variant ? variantPriceMap.get(variant.id) : undefined) ??
+          legacyPriceMap.get(product.id);
         const baseUnitPrice = activePrice?.price ?? 0;
         // Apply item discount if no voucher is stacked (non-stackable rule)
         const effectiveUnitPrice = input.voucher_code
@@ -142,7 +184,10 @@ export function createOrderService(deps: {
           id: generateId("oi"),
           order_id: orderId,
           product_id: product.id,
+          variant_id: variant?.id ?? null,
+          product_code_snapshot: product.product_code || null,
           product_name_snapshot: product.name,
+          variant_label_snapshot: variant?.label ?? null,
           unit_price_snapshot: effectiveUnitPrice,
           cost_price_snapshot: activePrice?.cost_price ?? 0,
           quantity: reqItem.quantity,
@@ -150,6 +195,7 @@ export function createOrderService(deps: {
         });
         stockDecrements.push({
           productId: product.id,
+          variantId: variant?.id ?? null,
           quantity: reqItem.quantity,
         });
       }
@@ -232,7 +278,24 @@ export function createOrderService(deps: {
 
       const product = await productRepo.findById(batch.product_id);
       if (!product || !product.is_active) throw TokoErrors.productNotFound();
-      const activePrice = await productRepo.findActivePrice(product.id);
+
+      const productVariantsList = await productRepo.listVariantsByProduct(
+        product.id
+      );
+      const selectedVariant = input.variant_id
+        ? productVariantsList.find(
+            (v) => v.id === input.variant_id && v.is_active
+          )
+        : (productVariantsList.find((v) => v.is_default) ??
+          productVariantsList[0]);
+      if (input.variant_id && !selectedVariant) {
+        throw TokoErrors.variantNotFound();
+      }
+
+      const activePrice = selectedVariant
+        ? ((await productRepo.findActivePriceForVariant(selectedVariant.id)) ??
+          (await productRepo.findActivePrice(product.id)))
+        : await productRepo.findActivePrice(product.id);
       const baseUnitPrice = activePrice?.price ?? 0;
       const effectiveUnitPrice = input.voucher_code
         ? baseUnitPrice
@@ -298,7 +361,10 @@ export function createOrderService(deps: {
             id: generateId("oi"),
             order_id: orderId,
             product_id: product.id,
+            variant_id: selectedVariant?.id ?? null,
+            product_code_snapshot: product.product_code || null,
             product_name_snapshot: product.name,
+            variant_label_snapshot: selectedVariant?.label ?? null,
             unit_price_snapshot: effectiveUnitPrice,
             cost_price_snapshot: activePrice?.cost_price ?? 0,
             quantity: input.quantity,
@@ -318,13 +384,31 @@ export function createOrderService(deps: {
       input: ManualOrderInput
     ): Promise<OrderDto> {
       await storeService.assertStoreOwner(storeId, user);
-      const productIds = input.items.map((i) => i.product_id);
-      const [prodRows, prices] = await Promise.all([
+      const productIds = Array.from(new Set(input.items.map((i) => i.product_id)));
+      const [prodRows, allVariants, legacyPrices] = await Promise.all([
         productRepo.findByIds(productIds),
+        productRepo.listVariantsByProductIds(productIds),
         productRepo.listActivePricesForProducts(productIds),
       ]);
+      const variantIds = allVariants.map((v) => v.id);
+      const variantPrices =
+        variantIds.length > 0
+          ? await productRepo.listActivePricesForVariants(variantIds)
+          : [];
       const prodMap = new Map(prodRows.map((p) => [p.id, p]));
-      const priceMap = new Map(prices.map((p) => [p.product_id, p]));
+      const variantMap = new Map(allVariants.map((v) => [v.id, v]));
+      const defaultVariantByProduct = new Map<string, (typeof allVariants)[number]>();
+      for (const v of allVariants) {
+        if (!defaultVariantByProduct.has(v.product_id) || v.is_default) {
+          defaultVariantByProduct.set(v.product_id, v);
+        }
+      }
+      const variantPriceMap = new Map(
+        variantPrices
+          .filter((p) => p.variant_id)
+          .map((p) => [p.variant_id!, p])
+      );
+      const legacyPriceMap = new Map(legacyPrices.map((p) => [p.product_id, p]));
 
       let batch: Awaited<ReturnType<PreorderBatchRepo["findById"]>> = null;
       if (input.order_type === "preorder" && input.preorder_batch_id) {
@@ -342,13 +426,20 @@ export function createOrderService(deps: {
         id: string;
         order_id: string;
         product_id: string;
+        variant_id: string | null;
+        product_code_snapshot: string | null;
         product_name_snapshot: string;
+        variant_label_snapshot: string | null;
         unit_price_snapshot: number;
         cost_price_snapshot: number;
         quantity: number;
         line_total: number;
       }> = [];
-      const stockDecrements: Array<{ productId: string; quantity: number }> = [];
+      const stockDecrements: Array<{
+        productId: string;
+        variantId?: string | null;
+        quantity: number;
+      }> = [];
 
       for (const reqItem of input.items) {
         const product = prodMap.get(reqItem.product_id);
@@ -358,13 +449,27 @@ export function createOrderService(deps: {
         if (product.type !== input.order_type) {
           throw TokoErrors.productTypeMismatch(input.order_type);
         }
+
+        const variant = reqItem.variant_id
+          ? variantMap.get(reqItem.variant_id)
+          : defaultVariantByProduct.get(product.id);
+        if (reqItem.variant_id && (!variant || variant.product_id !== product.id)) {
+          throw TokoErrors.variantNotFound();
+        }
+
+        const availableStock = variant ? variant.stock_qty : product.stock_qty;
         if (
           input.order_type === "ready_stock" &&
-          product.stock_qty < reqItem.quantity
+          availableStock < reqItem.quantity
         ) {
-          throw TokoErrors.insufficientStock(product.name, product.stock_qty);
+          const itemName = variant
+            ? `${product.name} (${variant.label})`
+            : product.name;
+          throw TokoErrors.insufficientStock(itemName, availableStock);
         }
-        const activePrice = priceMap.get(product.id);
+        const activePrice =
+          (variant ? variantPriceMap.get(variant.id) : undefined) ??
+          legacyPriceMap.get(product.id);
         const unitPrice = activePrice?.price ?? 0;
         const lineTotal = unitPrice * reqItem.quantity;
         subtotal += lineTotal;
@@ -373,7 +478,10 @@ export function createOrderService(deps: {
           id: generateId("oi"),
           order_id: orderId,
           product_id: product.id,
+          variant_id: variant?.id ?? null,
+          product_code_snapshot: product.product_code || null,
           product_name_snapshot: product.name,
+          variant_label_snapshot: variant?.label ?? null,
           unit_price_snapshot: unitPrice,
           cost_price_snapshot: activePrice?.cost_price ?? 0,
           quantity: reqItem.quantity,
@@ -382,6 +490,7 @@ export function createOrderService(deps: {
         if (input.order_type === "ready_stock") {
           stockDecrements.push({
             productId: product.id,
+            variantId: variant?.id ?? null,
             quantity: reqItem.quantity,
           });
         }

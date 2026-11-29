@@ -1,5 +1,6 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type {
+  CatalogProductTypeDto,
   OrderDto,
   PreorderBatchDto,
   ProductDto,
@@ -61,6 +62,8 @@ export interface StorefrontPayload {
   ready_stock_products: ProductDto[];
   preorder_batches: PreorderBatchDto[];
   active_promos: PromotionDto[];
+  product_types?: CatalogProductTypeDto[];
+  tags?: string[];
 }
 
 export interface ProductDetailPayload {

@@ -23,6 +23,7 @@ import type {
   OrderDto,
   PaymentPlan,
   PreorderBatchDto,
+  ProductDto,
   StoreDto,
 } from "@niwa/toko-validators";
 import { apiClient, formatApiErrorMessage } from "@/lib/api";
@@ -32,9 +33,13 @@ import { useCart } from "@/providers/cart-provider";
 export function CheckoutClient({
   store,
   selectedBatch,
+  batchProduct = null,
+  initialVariantId = null,
 }: {
   store: StoreDto;
   selectedBatch: PreorderBatchDto | null;
+  batchProduct?: ProductDto | null;
+  initialVariantId?: string | null;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -42,6 +47,35 @@ export function CheckoutClient({
 
   const isPreorder = Boolean(selectedBatch);
   const cartItems = getItems(store.slug);
+
+  const batchActiveVariants = React.useMemo(
+    () => (batchProduct?.variants ?? []).filter((v) => v.is_active),
+    [batchProduct?.variants]
+  );
+
+  const [selectedPoVariantId, setSelectedPoVariantId] = React.useState<string>(
+    () => {
+      if (
+        initialVariantId &&
+        batchActiveVariants.some((v) => v.id === initialVariantId)
+      ) {
+        return initialVariantId;
+      }
+      return (
+        batchActiveVariants.find((v) => v.is_default)?.id ??
+        batchActiveVariants[0]?.id ??
+        ""
+      );
+    }
+  );
+
+  const selectedPoVariant = React.useMemo(
+    () =>
+      batchActiveVariants.find((v) => v.id === selectedPoVariantId) ??
+      batchActiveVariants[0] ??
+      null,
+    [batchActiveVariants, selectedPoVariantId]
+  );
 
   const [poQty, setPoQty] = React.useState(1);
   const [paymentPlan, setPaymentPlan] = React.useState<PaymentPlan>("full");
@@ -59,9 +93,12 @@ export function CheckoutClient({
   const [notes, setNotes] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
 
+  const preorderUnitPrice = selectedPoVariant
+    ? (selectedPoVariant.discounted_price ?? selectedPoVariant.current_price)
+    : (selectedBatch?.discounted_price ?? selectedBatch?.product_price ?? 0);
+
   const subtotal = isPreorder
-    ? (selectedBatch!.discounted_price ?? selectedBatch!.product_price ?? 0) *
-      poQty
+    ? preorderUnitPrice * poQty
     : cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
 
   const discount = appliedVoucher?.discount_amount ?? 0;
@@ -113,6 +150,7 @@ export function CheckoutClient({
           {
             customer: { name, phone, email, address },
             preorder_batch_id: selectedBatch.id,
+            ...(selectedPoVariant ? { variant_id: selectedPoVariant.id } : {}),
             quantity: poQty,
             payment_plan: paymentPlan,
             voucher_code: appliedVoucher?.code || undefined,
@@ -126,6 +164,7 @@ export function CheckoutClient({
             customer: { name, phone, email, address },
             items: cartItems.map((i) => ({
               product_id: i.productId,
+              ...(i.variantId ? { variant_id: i.variantId } : {}),
               quantity: i.quantity,
             })),
             voucher_code: appliedVoucher?.code || undefined,
@@ -222,6 +261,34 @@ export function CheckoutClient({
                     </div>
                   </div>
 
+                  {batchActiveVariants.length > 1 && (
+                    <div className="space-y-2 border-t border-border pt-3">
+                      <Label className="text-xs">Selected Variant</Label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {batchActiveVariants.map((v) => (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={() => setSelectedPoVariantId(v.id)}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                              selectedPoVariant?.id === v.id
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-surface hover:border-primary/60"
+                            }`}
+                          >
+                            {v.color && (
+                              <span
+                                className="h-3 w-3 rounded-full border border-border/80"
+                                style={{ backgroundColor: v.color.hex }}
+                              />
+                            )}
+                            {v.label} ({formatIdr(v.discounted_price ?? v.current_price)})
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between border-t border-border pt-3">
                     <Label className="text-xs">Quantity</Label>
                     <div className="inline-flex items-center rounded-full border border-border bg-surface-muted">
@@ -293,62 +360,70 @@ export function CheckoutClient({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {cartItems.map((item) => (
-                    <div
-                      key={item.productId}
-                      className="flex items-center justify-between gap-3 border-b border-border pb-3 last:border-0 last:pb-0"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-medium">
-                          {item.name}
+                  {cartItems.map((item) => {
+                    const itemKey = item.key ?? item.productId;
+                    return (
+                      <div
+                        key={itemKey}
+                        className="flex items-center justify-between gap-3 border-b border-border pb-3 last:border-0 last:pb-0"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-medium">
+                            {item.name}
+                          </div>
+                          {item.variantLabel && (
+                            <div className="text-xs text-muted-foreground">
+                              Option: {item.variantLabel}
+                            </div>
+                          )}
+                          <div className="text-xs text-muted-foreground">
+                            {formatIdr(item.price)} each
+                          </div>
                         </div>
-                        <div className="text-xs text-muted-foreground">
-                          {formatIdr(item.price)} each
+                        <div className="flex items-center gap-2">
+                          <div className="inline-flex items-center rounded-full border border-border bg-surface-muted text-xs">
+                            <button
+                              type="button"
+                              className="px-2.5 py-1"
+                              onClick={() =>
+                                updateQuantity(
+                                  store.slug,
+                                  itemKey,
+                                  item.quantity - 1
+                                )
+                              }
+                            >
+                              −
+                            </button>
+                            <span className="px-2 font-medium">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              className="px-2.5 py-1"
+                              onClick={() =>
+                                updateQuantity(
+                                  store.slug,
+                                  itemKey,
+                                  item.quantity + 1
+                                )
+                              }
+                            >
+                              +
+                            </button>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => removeItem(store.slug, itemKey)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                          </Button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <div className="inline-flex items-center rounded-full border border-border bg-surface-muted text-xs">
-                          <button
-                            type="button"
-                            className="px-2.5 py-1"
-                            onClick={() =>
-                              updateQuantity(
-                                store.slug,
-                                item.productId,
-                                item.quantity - 1
-                              )
-                            }
-                          >
-                            −
-                          </button>
-                          <span className="px-2 font-medium">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            className="px-2.5 py-1"
-                            onClick={() =>
-                              updateQuantity(
-                                store.slug,
-                                item.productId,
-                                item.quantity + 1
-                              )
-                            }
-                          >
-                            +
-                          </button>
-                        </div>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => removeItem(store.slug, item.productId)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </CardContent>

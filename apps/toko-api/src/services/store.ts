@@ -45,6 +45,18 @@ export function createStoreService(deps: { storeRepo: StoreRepo }) {
       return toStoreDto(row);
     },
 
+    async assertStrictStoreOwner(
+      storeId: string,
+      user: AuthUser
+    ): Promise<StoreDto> {
+      const row = await storeRepo.findById(storeId);
+      if (!row) throw TokoErrors.storeNotFound();
+      if (row.owner_user_id !== user.id) {
+        throw TokoErrors.productTypeOwnerOnly();
+      }
+      return toStoreDto(row);
+    },
+
     async createStore(
       user: AuthUser,
       input: CreateStoreInput

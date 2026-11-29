@@ -5,11 +5,14 @@ import { createCustomerRepo } from "../repositories/customer";
 import { createOrderRepo } from "../repositories/order";
 import { createPreorderBatchRepo } from "../repositories/preorder-batch";
 import { createProductRepo } from "../repositories/product";
+import { createProductAuditRepo } from "../repositories/product-audit";
+import { createProductTypeRepo } from "../repositories/product-type";
 import { createPromotionRepo } from "../repositories/promotion";
 import { createStoreRepo } from "../repositories/store";
 import { createOrderService } from "../services/order";
 import { createPreorderBatchService } from "../services/preorder-batch";
 import { createProductService } from "../services/product";
+import { createProductTypeService } from "../services/product-type";
 import { createPromotionService } from "../services/promotion";
 import { createStoreService } from "../services/store";
 import type { AppEnv } from "../types/env";
@@ -26,6 +29,8 @@ function getServices(c: Context<AppEnv>) {
   const db = c.get("db");
   const storeRepo = createStoreRepo(db);
   const productRepo = createProductRepo(db);
+  const productTypeRepo = createProductTypeRepo(db);
+  const productAuditRepo = createProductAuditRepo(db);
   const batchRepo = createPreorderBatchRepo(db);
   const promotionRepo = createPromotionRepo(db);
   const customerRepo = createCustomerRepo(db);
@@ -33,9 +38,15 @@ function getServices(c: Context<AppEnv>) {
 
   return {
     storeService: createStoreService({ storeRepo }),
+    productTypeService: createProductTypeService({
+      storeRepo,
+      productTypeRepo,
+    }),
     productService: createProductService({
       storeRepo,
       productRepo,
+      productTypeRepo,
+      productAuditRepo,
       promotionRepo,
     }),
     batchService: createPreorderBatchService({
@@ -76,14 +87,27 @@ publicRoutes.get("/stores", async (c) => {
 
 publicRoutes.get("/stores/:slug", async (c) => {
   const slug = c.req.param("slug");
-  const { storeService, productService, batchService, promotionService } =
-    getServices(c);
+  const {
+    storeService,
+    productService,
+    productTypeService,
+    batchService,
+    promotionService,
+  } = getServices(c);
 
   const store = await storeService.getBySlug(slug);
-  const [readyStockProducts, preorderBatches, activePromos] = await Promise.all([
+  const [
+    readyStockProducts,
+    preorderBatches,
+    activePromos,
+    productTypes,
+    tags,
+  ] = await Promise.all([
     productService.listPublicByStore(store.id, { type: "ready_stock" }),
     batchService.listPublicOpenByStore(store.id),
     promotionService.listPublicActiveByStore(store.id),
+    productTypeService.listPublicForStore(store.id),
+    productService.listPublicStoreTags(store.id),
   ]);
 
   return c.json({
@@ -91,7 +115,26 @@ publicRoutes.get("/stores/:slug", async (c) => {
     ready_stock_products: readyStockProducts,
     preorder_batches: preorderBatches,
     active_promos: activePromos,
+    product_types: productTypes,
+    tags,
   });
+});
+
+publicRoutes.get("/stores/:slug/products", async (c) => {
+  const slug = c.req.param("slug");
+  const type = c.req.query("type") || undefined;
+  const productTypeId = c.req.query("productTypeId") || undefined;
+  const tag = c.req.query("tag") || undefined;
+  const q = c.req.query("q") || undefined;
+  const { storeService, productService } = getServices(c);
+  const store = await storeService.getBySlug(slug);
+  const products = await productService.listPublicByStore(store.id, {
+    type,
+    productTypeId,
+    tag,
+    q,
+  });
+  return c.json({ products });
 });
 
 publicRoutes.get("/stores/:slug/products/:productSlug", async (c) => {

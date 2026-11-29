@@ -45,6 +45,7 @@ export const ReadyStockCheckoutSchema = z.object({
     .array(
       z.object({
         product_id: z.string().trim().min(1),
+        variant_id: z.string().trim().min(1).optional(),
         quantity: z.number().int().min(1).max(100),
       })
     )
@@ -58,6 +59,7 @@ export type ReadyStockCheckoutInput = z.infer<typeof ReadyStockCheckoutSchema>;
 export const PreorderCheckoutSchema = z.object({
   customer: GuestCustomerInputSchema,
   preorder_batch_id: z.string().trim().min(1),
+  variant_id: z.string().trim().min(1).optional(),
   quantity: z.number().int().min(1).max(100),
   payment_plan: PaymentPlanSchema.default("full"),
   voucher_code: z.string().trim().toUpperCase().max(32).optional().or(z.literal("")),
@@ -75,6 +77,7 @@ export const ManualOrderSchema = z.object({
     .array(
       z.object({
         product_id: z.string().trim().min(1),
+        variant_id: z.string().trim().min(1).optional(),
         quantity: z.number().int().min(1).max(100),
       })
     )
@@ -117,7 +120,10 @@ export interface OrderItemDto {
   id: string;
   order_id: string;
   product_id: string;
+  variant_id: string | null;
+  product_code_snapshot: string | null;
   product_name_snapshot: string;
+  variant_label_snapshot: string | null;
   unit_price_snapshot: number;
   cost_price_snapshot?: number;
   quantity: number;

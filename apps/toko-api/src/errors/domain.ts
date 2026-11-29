@@ -30,6 +30,62 @@ export const TokoErrors = {
       code: "PRODUCT_SLUG_TAKEN",
       message: `Product slug "${slug}" already exists in this store`,
     }),
+  productCodeTaken: (code: string) =>
+    new AppError({
+      status: 409,
+      error: "Conflict",
+      code: "PRODUCT_CODE_TAKEN",
+      message: `Product code "${code}" already exists in this store`,
+    }),
+  variantNotFound: () =>
+    new AppError({
+      status: 404,
+      error: "Not Found",
+      code: "VARIANT_NOT_FOUND",
+      message: "Product variant not found",
+    }),
+  variantSkuTaken: (sku: string) =>
+    new AppError({
+      status: 409,
+      error: "Conflict",
+      code: "VARIANT_SKU_TAKEN",
+      message: `Variant SKU "${sku}" already exists in this store`,
+    }),
+  cannotDeleteLastVariant: () =>
+    new AppError({
+      status: 400,
+      error: "Bad Request",
+      code: "CANNOT_DELETE_LAST_VARIANT",
+      message: "A product must have at least one variant",
+    }),
+  productTypeNotFound: () =>
+    new AppError({
+      status: 404,
+      error: "Not Found",
+      code: "PRODUCT_TYPE_NOT_FOUND",
+      message: "Product type not found",
+    }),
+  productTypeSlugTaken: (slug: string) =>
+    new AppError({
+      status: 409,
+      error: "Conflict",
+      code: "PRODUCT_TYPE_SLUG_TAKEN",
+      message: `Product type "${slug}" already exists`,
+    }),
+  productTypeOwnerOnly: () =>
+    new AppError({
+      status: 403,
+      error: "Forbidden",
+      code: "PRODUCT_TYPE_OWNER_ONLY",
+      message: "Only the store owner can manage custom product types",
+    }),
+  systemProductTypeImmutable: () =>
+    new AppError({
+      status: 403,
+      error: "Forbidden",
+      code: "SYSTEM_PRODUCT_TYPE_IMMUTABLE",
+      message: "System default product types cannot be modified or deleted",
+    }),
   productTypeMismatch: (expected: string) =>
     new AppError({
       status: 400,

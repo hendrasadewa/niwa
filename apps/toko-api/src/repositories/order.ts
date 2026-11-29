@@ -7,6 +7,7 @@ import {
   orders,
   preorderBatches,
   products,
+  productVariants,
   promotions,
   type CustomerRow,
   type OrderItemRow,
@@ -142,7 +143,11 @@ export function createOrderRepo(db: Database) {
       order: typeof orders.$inferInsert;
       items: Array<typeof orderItems.$inferInsert>;
       initialPayment?: typeof orderPayments.$inferInsert | null;
-      stockDecrements?: Array<{ productId: string; quantity: number }>;
+      stockDecrements?: Array<{
+        productId: string;
+        variantId?: string | null;
+        quantity: number;
+      }>;
       batchReserve?: { batchId: string; quantity: number } | null;
       promoId?: string | null;
     }): Promise<HydratedOrderRow> {
@@ -157,6 +162,17 @@ export function createOrderRepo(db: Database) {
 
       if (params.stockDecrements) {
         for (const dec of params.stockDecrements) {
+          if (dec.variantId) {
+            statements.push(
+              db
+                .update(productVariants)
+                .set({
+                  stock_qty: sql`MAX(0, ${productVariants.stock_qty} - ${dec.quantity})`,
+                  updated_at: params.order.updated_at,
+                })
+                .where(eq(productVariants.id, dec.variantId))
+            );
+          }
           statements.push(
             db
               .update(products)
