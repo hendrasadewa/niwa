@@ -3,7 +3,7 @@ name: niwa-api-architecture
 description: >-
   Canonical Hono v4, Drizzle ORM, Zod, and Cloudflare D1 layered API architecture
   for all Niwa backend services (apps/auth-api, apps/open-po-api, apps/pustaka-api,
-  apps/web-api, and future apps/*-api). Use this skill whenever creating, refactoring,
+  apps/blog-api, apps/toko-api, apps/web-api, and future apps/*-api). Use this skill whenever creating, refactoring,
   debugging, or inspecting endpoints, repositories, services, validators, middlewares,
   or error catalogs in any Niwa API app so context gathering and edits follow the
   exact monorepo convention with minimal round-trips.

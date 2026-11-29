@@ -1,0 +1,90 @@
+---
+name: niwa-ui-design-system
+description: >-
+  Canonical @niwa/ui design system, Tailwind CSS v4 tokens, brand themes,
+  zero-Radix components, Radix primitives, universal layout templates, and
+  apps/labs showcase conventions across all Niwa frontends. Use this skill
+  whenever building UI, theming an app, adding shared components/templates,
+  or updating design tokens so every app stays visually consistent with zero
+  duplicated UI boilerplate.
+---
+
+# Niwa UI Design System (`@niwa/ui` + Tailwind CSS v4)
+
+All Niwa web apps share a single source-TypeScript UI library in `packages/ui` (`@niwa/ui`) built on **Tailwind CSS v4** and a calm botanical design language with per-app brand overrides.
+
+## 1. Fast Context Lookup Map (Minimize Round-Trips)
+
+| What you need | Exact path |
+| :--- | :--- |
+| Package entrypoints & exports | `packages/ui/package.json` |
+| CSS design tokens, brand overrides, dark mode | `packages/ui/src/styles/tokens.css` (`@niwa/ui/styles/tokens.css`) |
+| Typed token metadata & color-scheme helpers | `packages/ui/src/tokens/index.ts` (`@niwa/ui/tokens`) |
+| Zero-Radix core UI components | `packages/ui/src/components/index.ts` (`@niwa/ui/components`) |
+| Radix UI / compound interactive primitives | `packages/ui/src/primitives/index.ts` (`@niwa/ui/primitives`) |
+| Universal page & app shell templates | `packages/ui/src/templates/index.ts` (`@niwa/ui/templates`) |
+| Shared React hooks (`useToast`, `toast`) | `packages/ui/src/hooks/index.ts` (`@niwa/ui/hooks`) |
+| `cn()` utility (`clsx` + `tailwind-merge`) | `packages/ui/src/utils/index.ts` (`@niwa/ui/utils`) |
+| Universal Niwa favicon & touch icons | `packages/ui/src/assets/` (`favicon.ico`, `favicon.png`, `apple-touch-icon.png`) |
+| Interactive design-token & component showcase | `apps/labs/src/routes/design-tokens/` |
+
+## 2. Layer Architecture (Choose the Right Entrypoint)
+
+1. **`@niwa/ui/templates`** — Start here for page/app structure:
+   - App shells (`AppShell`, `SidebarShell`, `WorkbenchShell`, `AppHeader`, `AppFooter`, `ToolHeader`, `UserMenu`)
+   - Navigation (`PillNav`, `SidebarNav`, `BackLink`, `BrandLockup`)
+   - Standard views (`HeroSection`, `AuthCardLayout`, `AuthGateCard`, `OnboardingCard`, `DetailSplitLayout`, `SettingsLayout`, `AppearanceCard`, `FilterToolbar`, `ResourceListCard`, `StatCard`/`StatGrid`)
+2. **`@niwa/ui/components`** — Prefer for lightweight, zero-Radix UI:
+   - `Alert`, `Badge`, `BottomNav`, `Button`, `Card`, `Chat*`, `Checkbox`, `CodeTextarea`, `ColorSchemeToggle`, `DataTable`, `Divider`, `EmptyState`, `FormField`, `PageHeader`, `Progress`, `SelectInput`, `Skeleton`, `Spinner`/`FullPageLoader`, `Switch`, `TextInput`/`PasswordInput`, `TextArea`.
+3. **`@niwa/ui/primitives`** — Use when you need accessible Radix UI or `react-hook-form` compound widgets:
+   - `Dialog`, `DropdownMenu`, `Select`, `Form` (`FormField`, `FormItem`, `FormLabel`, `FormControl`, `FormMessage`), `Table`, `Toast`/`Toaster`, plus Radix-compatible `Button`, `Badge`, `Card`, `Input`, `Label`, `Textarea`.
+4. **`@niwa/ui/tokens`** & **`@niwa/ui/styles/tokens.css`** — Semantic colors, brand palettes, and `getStoredColorScheme` / `resolveColorScheme` / `applyColorScheme`.
+
+> Read [references/catalog.md](./references/catalog.md) for the full export inventory, brand palette table, and copy-pasteable CSS/theming setup.
+
+## 3. Non-Negotiable UI Rules
+
+1. **Zero duplicated `components/ui/*` inside apps**:
+   - Never copy shadcn/Radix files into `apps/<app>/src/components/ui/`.
+   - If a reusable primitive, component, or layout shell is missing, add it to `packages/ui/src/<layer>/` and export it from that layer's `index.ts`.
+2. **Tailwind CSS v4 only**:
+   - Every frontend stylesheet starts with:
+     ```css
+     @import "tailwindcss";
+     @import "@niwa/ui/styles/tokens.css";
+     ```
+   - Never introduce legacy Tailwind v3 `tailwind.config.*` files.
+   - Use semantic token classes (`bg-background`, `bg-surface`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-primary`, etc.) instead of hard-coded hex values so light/dark and brand themes work automatically.
+3. **Brand themes via `data-brand`**:
+   - Default (`niwa` — Botanical Sage `#6B7F6E`): used by `web`, `pustaka-web`, `blog-web`, `labs`.
+   - `data-brand="auth"` (Terracotta `#B85535`): `auth-web`.
+   - `data-brand="preorder"` (Waterlily Pink `#D48C9E`): `open-po-webapp`.
+   - `data-brand="toko"` (Aizome Indigo `#587496`): `toko-web`.
+   - Apply `data-brand="<brand>"` on `<html>` (or a scoped container for previews).
+4. **Consistent chrome & UX conventions**:
+   - `ColorSchemeToggle` defaults to icon-only mode; avoid verbose segmented text pickers in headers.
+   - Use `BottomNav` (from `@niwa/ui/components`) for primary mobile navigation in consumer/workspace apps instead of hidden hamburger menus.
+   - Use the universal Niwa favicon assets from `packages/ui/src/assets/` across all web apps.
+5. **Keep the `labs` showcase & CI in sync**:
+   - When adding a new brand theme, component, or template to `packages/ui`, add a corresponding example in `apps/labs/src/routes/design-tokens/`.
+   - Because `packages/ui` is consumed as source TypeScript, any change to `packages/ui/**` triggers dependent web deployments via `.github/workflows/deploy.yml`.
+
+## 4. Workflow: Adding or Updating a Shared UI Piece
+
+1. **Check existing catalog**: Read [references/catalog.md](./references/catalog.md) to confirm it does not already exist in `templates`, `components`, or `primitives`.
+2. **Choose the right layer**:
+   - Layout/page composition → `packages/ui/src/templates/<name>.tsx`
+   - Zero-Radix reusable control → `packages/ui/src/components/<name>.tsx`
+   - Radix UI / form-bound primitive → `packages/ui/src/primitives/<name>.tsx`
+3. **Use semantic tokens & `cn()`**: Import `cn` from `../utils` and style with semantic Tailwind v4 tokens from `tokens.css`.
+4. **Export cleanly**: Export component and props types from `packages/ui/src/<layer>/index.ts` (and verify `packages/ui/package.json` `exports` if adding a new subpath).
+5. **Catalog dependencies**: Add any new third-party UI dependency to root `pnpm-workspace.yaml` `catalog:` and reference it as `"catalog:"` in `packages/ui/package.json`.
+6. **Showcase**: Add or update the demo in `apps/labs/src/routes/design-tokens/`.
+
+## 5. Verification Checklist
+
+Before finishing any `@niwa/ui` or frontend UI task:
+1. Run `pnpm --filter @niwa/ui typecheck`.
+2. Run `pnpm --filter @niwa/<app> typecheck` for every modified consumer app.
+3. Confirm no app-local `components/ui/*` duplicates were introduced and no hard-coded light-only colors break dark mode.
+4. Confirm `ColorSchemeToggle`, brand `data-brand` attribute, and mobile `BottomNav` / responsive spacing work cleanly in both light and dark themes.

@@ -46,10 +46,13 @@ Used for lightweight client-only portals and interactive experiments (`not_found
 - **`packages/api-core` (`@niwa/api-core`)** — Shared Hono v4 / Zod v4 backend primitives: `AppError`, `CommonErrors`, `errorHandler`, `notFoundHandler`, `validate()`, `createDbMiddleware()`, `createRbacMiddlewares()`, and `createOriginCorsMiddleware()`.
 - **`packages/auth` (`@niwa/auth`)** — Shared SSO client (`./client`), React provider/hooks (`./react`), ES256 JWKS verifier (`./server`), and JWT types (`./types`).
 - **`packages/api-client` (`@niwa/api-client`)** — Shared typed Fetch API client (`createApiClient`, `ApiError`, automatic 401 refresh-retry).
+- **`packages/media` (`@niwa/media`)** — Shared client-side image compression (`compressImage`) converting uploads to WebP before R2 storage.
+- **`packages/sqlite-wasm` (`@niwa/sqlite-wasm`)** — Browser-side SQLite WASM wrapper for local-first experiments (used in `apps/labs`).
 - **`packages/ui` (`@niwa/ui`)** — Shared design tokens and React 19 UI library (consumed as source TypeScript):
   - `@niwa/ui/styles/tokens.css` & `@niwa/ui/tokens` — Calm botanical design tokens & brand themes
-  - `@niwa/ui/components` — Lightweight, zero-Radix core primitives (`Button`, `Card`, `DataTable`, `PageHeader`, `Spinner`, `ColorSchemeToggle`, etc.)
+  - `@niwa/ui/components` — Lightweight, zero-Radix core primitives (`Button`, `Card`, `DataTable`, `BottomNav`, `PageHeader`, `Spinner`, `ColorSchemeToggle`, etc.)
   - `@niwa/ui/primitives` — Shared Radix UI / interactive compound primitives (`Dialog`, `DropdownMenu`, `Select`, `Form`, `Table`, `Toast`, `Toaster`, `Input`, `Label`, `Badge`, `Button`, `Card`, `Textarea`, `Progress`, `Skeleton`)
+  - `@niwa/ui/templates` — Universal page/app shells and layouts (`AppShell`, `SidebarShell`, `WorkbenchShell`, `AppHeader`, `AppFooter`, `HeroSection`, `AuthCardLayout`, `DetailSplitLayout`, `SettingsLayout`, `FilterToolbar`, `StatCard`, `UserMenu`, etc.)
   - `@niwa/ui/hooks` — Shared React hooks (`useToast`, `toast`)
   - `@niwa/ui/utils` — `cn()` (`clsx` + `tailwind-merge`)
   - `@niwa/ui/types` — Shared UI types
@@ -112,3 +115,14 @@ pnpm deploy:<app>     # Deploy individual apps via Wrangler / OpenNext
      - **Detailed Guide & Templates**: Activate the **`niwa-api-architecture`** skill (`.agents/skills/niwa-api-architecture/SKILL.md`) before reading, adding, or refactoring any `apps/*-api` service.
 5. **CI/CD (`.github/workflows/deploy.yml`)**:
    - When adding a new shared package or wiring an existing one into an app, update the `dorny/paths-filter` rules in `.github/workflows/deploy.yml` so changes to shared packages trigger dependent app deployments.
+6. **Workspace Skills (`.agents/skills/`)**:
+   - **`niwa-api-architecture`** (`.agents/skills/niwa-api-architecture/SKILL.md`) — Layered Hono + Drizzle + D1 backend architecture.
+   - **`niwa-ui-design-system`** (`.agents/skills/niwa-ui-design-system/SKILL.md`) — `@niwa/ui` layers (`templates`, `components`, `primitives`, `tokens`), Tailwind CSS v4, brand themes, and `apps/labs` showcase conventions.
+   - **`niwa-web-architecture`** (`.agents/skills/niwa-web-architecture/SKILL.md`) — Next.js 16 + OpenNext and Vite 8 + React Router v8 frontend wiring (`@niwa/auth`, `@niwa/api-client`, `@niwa/media`, Service Bindings).
+   - **`niwa-new-product`** (`.agents/skills/niwa-new-product/SKILL.md`) — End-to-end checklist, port registry, and CI/CD templates for scaffolding new products.
+   - **`niwa-create-ssr-app`** (`.agents/skills/niwa-create-ssr-app/SKILL.md`) — Step-by-step scaffolding for a new Next.js 16 + `@opennextjs/cloudflare` SSR web app.
+   - **`niwa-create-spa-app`** (`.agents/skills/niwa-create-spa-app/SKILL.md`) — Step-by-step scaffolding for a new Vite 8 + React Router v8 Cloudflare Static Assets SPA.
+   - **`niwa-cloudflare-deploy`** (`.agents/skills/niwa-cloudflare-deploy/SKILL.md`) — Cloudflare Workers, D1 migrations/batching, R2 edge caching, Service Bindings, and `.github/workflows/deploy.yml` CI/CD rules.
+   - **`niwa-auth-security`** (`.agents/skills/niwa-auth-security/SKILL.md`) — `@niwa/auth` SSO, `auth-api` RBAC/ACL, HTTP security headers, safe R2 uploads, and monorepo security invariants.
+   - **`niwa-labs-experiment`** (`.agents/skills/niwa-labs-experiment/SKILL.md`) — Local-first browser experiments (`@niwa/sqlite-wasm`, OPFS, COOP/COEP, lazy routes, 25 MiB asset limit) and `@niwa/ui` showcase updates in `apps/labs`.
+   - **`niwa-readme-docs`** (`.agents/skills/niwa-readme-docs/SKILL.md`) — Workflow and drift-detection checklist for keeping root `README.md` and per-app READMEs synchronized with the monorepo.
