@@ -1,0 +1,23 @@
+{
+  "name": "@niwa/toko-validators",
+  "version": "0.0.0",
+  "description": "Shared Zod v4 validation schemas and DTOs for Toko micro-ecommerce platform",
+  "keywords": ["toko", "ecommerce", "preorder", "zod", "validators"],
+  "license": "ISC",
+  "author": "Hendra Sadewa <me@hendrasadewa.com>",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "packageManager": "pnpm@10.32.1",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

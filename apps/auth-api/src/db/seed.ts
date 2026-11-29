@@ -92,6 +92,23 @@ export const DEFAULT_APPS: ReadonlyArray<{
     require_consent: false,
     icon_url: null,
   },
+  {
+    id: "toko",
+    name: "Toko",
+    description:
+      "Multi-tenant Micro-Ecommerce Platform for Social-Commerce Sellers",
+    allowed_origins: [
+      "https://toko.hendrasadewa.com",
+      "http://localhost:3005",
+    ],
+    allowed_redirect_uris: [
+      "https://toko.hendrasadewa.com",
+      "http://localhost:3005",
+    ],
+    default_role_name: "seller",
+    require_consent: true,
+    icon_url: null,
+  },
 ];
 
 export const DEFAULT_ROLES: ReadonlyArray<{
@@ -165,6 +182,21 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     name: "admin",
     description:
       "Author and administrator privileges over Niwa Blog drafts, media uploads, and ATProto Standard.site publishing.",
+  },
+  // Toko roles
+  {
+    id: "toko:role-admin",
+    app_id: "toko",
+    name: "admin",
+    description:
+      "Full platform administrator privileges across all Toko stores, products, pre-order batches, promotions, and orders.",
+  },
+  {
+    id: "toko:role-seller",
+    app_id: "toko",
+    name: "seller",
+    description:
+      "Store owner who can create and manage their own Toko storefront, catalog, price history, pre-order batches, promotions, orders, and sales reports.",
   },
 ];
 
@@ -287,6 +319,55 @@ export const DEFAULT_PERMISSIONS: ReadonlyArray<{
     description:
       "Initialize and update the site.standard.publication ATProto record and refresh caches",
     roles: ["admin"],
+  },
+  // Toko permissions
+  {
+    id: "toko:perm-store-manage",
+    app_id: "toko",
+    slug: "store:manage",
+    description:
+      "Create and manage Toko store settings, banner, payment instructions, theme, and microsite layout",
+    roles: ["admin", "seller"],
+  },
+  {
+    id: "toko:perm-products-manage",
+    app_id: "toko",
+    slug: "products:manage",
+    description:
+      "Create, update, archive, and track historical prices/COGS for store products",
+    roles: ["admin", "seller"],
+  },
+  {
+    id: "toko:perm-preorders-manage",
+    app_id: "toko",
+    slug: "preorders:manage",
+    description:
+      "Create and manage quota-bound pre-order batches and DP settings",
+    roles: ["admin", "seller"],
+  },
+  {
+    id: "toko:perm-promotions-manage",
+    app_id: "toko",
+    slug: "promotions:manage",
+    description:
+      "Create and manage voucher codes and date-based item discounts",
+    roles: ["admin", "seller"],
+  },
+  {
+    id: "toko:perm-orders-manage",
+    app_id: "toko",
+    slug: "orders:manage",
+    description:
+      "Verify manual payments (full, DP, settlement), advance order statuses, and log offline/WhatsApp orders",
+    roles: ["admin", "seller"],
+  },
+  {
+    id: "toko:perm-reports-read",
+    app_id: "toko",
+    slug: "reports:read",
+    description:
+      "View store revenue, COGS, gross margin, and order volume reports",
+    roles: ["admin", "seller"],
   },
 ];
 

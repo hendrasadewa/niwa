@@ -19,6 +19,8 @@ This file provides guidance to AI coding agents working in the `niwa` monorepo (
   - Personal/household library, shared libraries/invites, reading lists, reading progress, and book reviews API backed by D1 + R2 (`BUCKET`) + `@niwa/auth/server` + `@niwa/api-core`.
 - **`apps/blog-api` (`@niwa/blog-api`, Worker: `niwa-blog-api`, dev port `8791`)**
   - Personal ATProto (`standard.site`) blogging API (private D1 drafts, R2 inline media & PDS JSON cache, authenticated `site.standard.publication`/`document` & `app.bsky.feed.post` publisher) backed by D1 + R2 (`BUCKET`) + `@niwa/auth/server` + `@niwa/api-core`.
+- **`apps/toko-api` (`@niwa/toko-api`, Worker: `niwa-toko-api`, dev port `8792`)**
+  - Multi-tenant micro-ecommerce platform API (stores, ready-stock & pre-order catalog with historical price/COGS log, quota-bound pre-order batches with DP + settlement, vouchers & item discounts, guest checkout & tracking, manual payment verification, sales/margin reporting) backed by D1 (`toko-db`) + R2 (`BUCKET`) + `@niwa/auth/server` + `@niwa/api-core`.
 - **`apps/web-api` (`@niwa/web-api`, Worker: `niwa-web-api`, dev port `8790`)**
   - Personal website API (`api.hendrasadewa.com`), currently a minimal stub deferred until domain endpoints are designed.
 
@@ -29,6 +31,7 @@ Used for SEO/SSR product web apps:
 - **`apps/pustaka-web` (`@niwa/pustaka-web`, Worker: `niwa-pustaka-web`, dev port `3001`)** — Pustaka library web app (`https://pustaka.hendrasadewa.com`).
 - **`apps/open-po-webapp` (`@niwa/open-po-webapp`, Worker: `niwa-open-po-webapp`, dev port `3002`)** — Open-PO storefront & seller console (`https://preorder.hendrasadewa.com`). *(Legacy `-webapp` name is intentionally preserved to avoid live Cloudflare Worker churn; all new products must use `<product>-web`.)*
 - **`apps/blog-web` (`@niwa/blog-web`, Worker: `niwa-blog-web`, dev port `3004`)** — Personal ATProto (`standard.site`) semi-micro-blogging web app & Markdown Studio (`https://blog.hendrasadewa.com`).
+- **`apps/toko-web` (`@niwa/toko-web`, Worker: `niwa-toko-web`, dev port `3005`)** — Multi-tenant micro-ecommerce storefront microsites, guest checkout/order tracking, and seller admin dashboard (`https://toko.hendrasadewa.com`).
 
 *(Note: Next.js 16 includes agent rules inside each Next.js app's `AGENTS.md`—consult `apps/<app>/node_modules/next/dist/docs/` for Next.js 16 API changes.)*
 
@@ -50,7 +53,7 @@ Used for lightweight client-only portals and interactive experiments (`not_found
   - `@niwa/ui/hooks` — Shared React hooks (`useToast`, `toast`)
   - `@niwa/ui/utils` — `cn()` (`clsx` + `tailwind-merge`)
   - `@niwa/ui/types` — Shared UI types
-- **`packages/validators/{auth,blog,open-po,pustaka}` (`@niwa/*-validators`)** — Domain Zod v4 validation schemas shared across each API and frontend.
+- **`packages/validators/{auth,blog,open-po,pustaka,toko}` (`@niwa/*-validators`)** — Domain Zod v4 validation schemas shared across each API and frontend.
 
 ---
 

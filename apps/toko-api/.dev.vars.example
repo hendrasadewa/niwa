@@ -1,0 +1,4 @@
+AUTH_API_URL=http://localhost:8788
+JWT_ISSUER=https://auth.api.hendrasadewa.com
+ALLOWED_ORIGINS=http://localhost:3005,https://toko.hendrasadewa.com
+TOKO_API_PUBLIC_URL=http://localhost:8792

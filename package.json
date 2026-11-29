@@ -19,6 +19,8 @@
     "dev:open-po-web": "pnpm --filter @niwa/open-po-webapp dev",
     "dev:blog": "pnpm --filter @niwa/blog-api dev",
     "dev:blog-web": "pnpm --filter @niwa/blog-web dev",
+    "dev:toko": "pnpm --filter @niwa/toko-api dev",
+    "dev:toko-web": "pnpm --filter @niwa/toko-web dev",
     "dev:labs": "pnpm --filter @niwa/labs dev",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
@@ -30,6 +32,8 @@
     "deploy:pustaka-web": "pnpm --filter @niwa/pustaka-web run deploy",
     "deploy:blog": "pnpm --filter @niwa/blog-api run deploy",
     "deploy:blog-web": "pnpm --filter @niwa/blog-web run deploy",
+    "deploy:toko": "pnpm --filter @niwa/toko-api run deploy",
+    "deploy:toko-web": "pnpm --filter @niwa/toko-web run deploy",
     "deploy:api": "pnpm --filter @niwa/web-api run deploy",
     "deploy:web": "pnpm --filter @niwa/web run deploy",
     "deploy:labs": "pnpm --filter @niwa/labs run deploy"

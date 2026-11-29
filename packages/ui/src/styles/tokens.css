@@ -64,6 +64,21 @@
 
   --niwa-waterlily: var(--niwa-waterlily-500);
 
+  /* Aizome Indigo scale (Toko per-app accent) */
+  --niwa-aizome-50: #f3f6fa;
+  --niwa-aizome-100: #e8eef5; /* Light soft indigo wash */
+  --niwa-aizome-200: #cedbeb;
+  --niwa-aizome-300: #9ab6d6; /* Dark-mode primary (8.60:1 with #121821) */
+  --niwa-aizome-400: #b2c8e1; /* Dark-mode hover (10.40:1) */
+  --niwa-aizome-500: #587496; /* Aizome Indigo signature swatch */
+  --niwa-aizome-600: #3e5673; /* Light-mode primary action (7.10:1 on paper) */
+  --niwa-aizome-700: #30455e; /* Light-mode primary hover (9.40:1 on paper) */
+  --niwa-aizome-800: #233347; /* Light soft foreground */
+  --niwa-aizome-900: #1b2430; /* Dark soft indigo surface */
+  --niwa-aizome-950: #121821; /* Dark primary foreground */
+
+  --niwa-aizome: var(--niwa-aizome-500);
+
   /* Warm Paper & Sand Neutrals (Light) */
   --niwa-paper: #fcfbf8;
   --niwa-canvas: #f7f3ec;
@@ -697,6 +712,88 @@
 }
 
 /* --------------------------------------------------------------------------
+   5c. Per-App Brand Override: Toko (Aizome Indigo)
+   Apply `data-brand="toko"` on <html> or any scoped subtree.
+   -------------------------------------------------------------------------- */
+[data-brand="toko"] {
+  --primary-light: var(--niwa-aizome-600);
+  --primary-dark: var(--niwa-aizome-300);
+
+  --primary-hover-light: var(--niwa-aizome-700);
+  --primary-hover-dark: var(--niwa-aizome-400);
+
+  --primary-foreground-light: #faf8f5;
+  --primary-foreground-dark: var(--niwa-aizome-950);
+
+  --primary-soft-light: var(--niwa-aizome-100);
+  --primary-soft-dark: var(--niwa-aizome-900);
+
+  --primary-soft-foreground-light: var(--niwa-aizome-800);
+  --primary-soft-foreground-dark: #c5d7ec;
+
+  --primary-swatch-light: var(--niwa-aizome-500);
+  --primary-swatch-dark: var(--niwa-aizome-300);
+
+  --secondary-accent-light: var(--niwa-aizome-500);
+  --secondary-accent-dark: #6c88ab;
+
+  --ring-light: var(--niwa-aizome-600);
+  --ring-dark: var(--niwa-aizome-300);
+
+  /* Fallback resolution when light-dark() is unsupported */
+  --primary: var(--primary-light);
+  --primary-hover: var(--primary-hover-light);
+  --primary-foreground: var(--primary-foreground-light);
+  --primary-soft: var(--primary-soft-light);
+  --primary-soft-foreground: var(--primary-soft-foreground-light);
+  --primary-swatch: var(--primary-swatch-light);
+  --secondary-accent: var(--secondary-accent-light);
+  --ring: var(--ring-light);
+
+  accent-color: var(--primary);
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-brand="toko"]:not(.light):not([data-theme="light"]) {
+    --primary: var(--primary-dark);
+    --primary-hover: var(--primary-hover-dark);
+    --primary-foreground: var(--primary-foreground-dark);
+    --primary-soft: var(--primary-soft-dark);
+    --primary-soft-foreground: var(--primary-soft-foreground-dark);
+    --primary-swatch: var(--primary-swatch-dark);
+    --secondary-accent: var(--secondary-accent-dark);
+    --ring: var(--ring-dark);
+  }
+}
+
+.dark [data-brand="toko"],
+[data-theme="dark"] [data-brand="toko"],
+[data-brand="toko"].dark,
+[data-brand="toko"][data-theme="dark"] {
+  --primary: var(--primary-dark);
+  --primary-hover: var(--primary-hover-dark);
+  --primary-foreground: var(--primary-foreground-dark);
+  --primary-soft: var(--primary-soft-dark);
+  --primary-soft-foreground: var(--primary-soft-foreground-dark);
+  --primary-swatch: var(--primary-swatch-dark);
+  --secondary-accent: var(--secondary-accent-dark);
+  --ring: var(--ring-dark);
+}
+
+@supports (color: light-dark(white, black)) {
+  [data-brand="toko"] {
+    --primary: light-dark(var(--primary-light), var(--primary-dark));
+    --primary-hover: light-dark(var(--primary-hover-light), var(--primary-hover-dark));
+    --primary-foreground: light-dark(var(--primary-foreground-light), var(--primary-foreground-dark));
+    --primary-soft: light-dark(var(--primary-soft-light), var(--primary-soft-dark));
+    --primary-soft-foreground: light-dark(var(--primary-soft-foreground-light), var(--primary-soft-foreground-dark));
+    --primary-swatch: light-dark(var(--primary-swatch-light), var(--primary-swatch-dark));
+    --secondary-accent: light-dark(var(--secondary-accent-light), var(--secondary-accent-dark));
+    --ring: light-dark(var(--ring-light), var(--ring-dark));
+  }
+}
+
+/* --------------------------------------------------------------------------
    6. Forced Colors Mode (High Contrast) Support
    -------------------------------------------------------------------------- */
 @media (forced-colors: active) {
@@ -785,6 +882,7 @@
   --color-niwa-sand: var(--niwa-sand);
   --color-niwa-terracotta: var(--niwa-terracotta);
   --color-niwa-waterlily: var(--niwa-waterlily);
+  --color-niwa-aizome: var(--niwa-aizome);
 
   /* Typography */
   --font-serif: var(--font-serif);

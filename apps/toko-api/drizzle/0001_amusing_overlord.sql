@@ -1,0 +1,1 @@
+ALTER TABLE `stores` ADD `social_links` text DEFAULT '[]' NOT NULL;

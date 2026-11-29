@@ -1,4 +1,4 @@
-export type NiwaBrand = "niwa" | "auth" | "preorder";
+export type NiwaBrand = "niwa" | "auth" | "preorder" | "toko";
 export type ColorSchemePreference = "system" | "light" | "dark";
 export type ResolvedColorScheme = "light" | "dark";
 
@@ -77,6 +77,17 @@ export const preorderAccentSwatches: readonly PaletteSwatch[] = [
   { name: "Petal Light", cssVar: "--niwa-waterlily-300", hex: "#E5A4B4", role: "Dark primary CTA (8.83:1)" },
   { name: "Blossom Wash", cssVar: "--niwa-waterlily-100", hex: "#F6E6EA", role: "Light soft pill & highlight" },
   { name: "Plum Dusk", cssVar: "--niwa-waterlily-900", hex: "#301E24", role: "Dark soft petal surface" },
+] as const;
+
+/**
+ * Aizome Indigo accent swatches for the Toko micro-ecommerce app.
+ */
+export const tokoAccentSwatches: readonly PaletteSwatch[] = [
+  { name: "Aizome Indigo", cssVar: "--niwa-aizome-500", hex: "#587496", role: "Toko signature botanical indigo" },
+  { name: "Indigo Action", cssVar: "--niwa-aizome-600", hex: "#3E5673", role: "Light primary CTA (7.10:1)" },
+  { name: "Mist Indigo", cssVar: "--niwa-aizome-300", hex: "#9AB6D6", role: "Dark primary CTA (8.60:1)" },
+  { name: "Porcelain Wash", cssVar: "--niwa-aizome-100", hex: "#E8EEF5", role: "Light soft pill & highlight" },
+  { name: "Midnight Dye", cssVar: "--niwa-aizome-900", hex: "#1B2430", role: "Dark soft indigo surface" },
 ] as const;
 
 /**
@@ -282,6 +293,15 @@ export const brandThemes: Record<
     dataBrandAttr: "preorder",
     primaryLight: "#A8546C",
     primaryDark: "#E5A4B4",
+  },
+  toko: {
+    id: "toko",
+    label: "Toko",
+    subtitle: 'Per-app override via data-brand="toko"',
+    accentName: "Aizome Indigo",
+    dataBrandAttr: "toko",
+    primaryLight: "#3E5673",
+    primaryDark: "#9AB6D6",
   },
 };
 

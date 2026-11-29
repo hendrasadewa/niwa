@@ -1,0 +1,42 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "niwa-toko-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-22",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [
+    {
+      "pattern": "toko.api.hendrasadewa.com",
+      "custom_domain": true
+    }
+  ],
+  "dev": {
+    "port": 8792
+  },
+  "vars": {
+    "AUTH_API_URL": "https://auth.api.hendrasadewa.com",
+    "JWT_ISSUER": "https://auth.api.hendrasadewa.com",
+    "ALLOWED_ORIGINS": "https://toko.hendrasadewa.com,http://localhost:3005",
+    "TOKO_API_PUBLIC_URL": "https://toko.api.hendrasadewa.com"
+  },
+  "services": [
+    {
+      "binding": "AUTH_API",
+      "service": "niwa-auth-api"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "toko-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "BUCKET",
+      "bucket_name": "toko-media"
+    }
+  ]
+}

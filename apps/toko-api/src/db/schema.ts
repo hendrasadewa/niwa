@@ -1,0 +1,236 @@
+import {
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+export const stores = sqliteTable(
+  "stores",
+  {
+    id: text("id").primaryKey(),
+    owner_user_id: text("owner_user_id").notNull(),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    bio: text("bio").notNull().default(""),
+    whatsapp_number: text("whatsapp_number").notNull(),
+    banner_url: text("banner_url"),
+    logo_url: text("logo_url"),
+    payment_instructions: text("payment_instructions").notNull(),
+    social_links: text("social_links").notNull().default("[]"),
+    theme_config: text("theme_config").notNull(),
+    layout_config: text("layout_config").notNull(),
+    created_at: text("created_at").notNull(),
+    updated_at: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("stores_slug_uidx").on(table.slug),
+    index("stores_owner_user_id_idx").on(table.owner_user_id),
+  ]
+);
+
+export const products = sqliteTable(
+  "products",
+  {
+    id: text("id").primaryKey(),
+    store_id: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    type: text("type").notNull(), // 'ready_stock' | 'preorder'
+    stock_qty: integer("stock_qty").notNull().default(0),
+    image_urls: text("image_urls").notNull().default("[]"),
+    is_active: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    created_at: text("created_at").notNull(),
+    updated_at: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("products_store_id_idx").on(table.store_id),
+    uniqueIndex("products_store_slug_uidx").on(table.store_id, table.slug),
+  ]
+);
+
+export const productPrices = sqliteTable(
+  "product_prices",
+  {
+    id: text("id").primaryKey(),
+    product_id: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    price: integer("price").notNull(),
+    cost_price: integer("cost_price").notNull().default(0),
+    effective_from: text("effective_from").notNull(),
+    effective_to: text("effective_to"),
+  },
+  (table) => [
+    index("product_prices_product_id_idx").on(table.product_id),
+    index("product_prices_active_idx").on(table.product_id, table.effective_to),
+  ]
+);
+
+export const preorderBatches = sqliteTable(
+  "preorder_batches",
+  {
+    id: text("id").primaryKey(),
+    store_id: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    product_id: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    batch_name: text("batch_name").notNull(),
+    open_at: text("open_at").notNull(),
+    close_at: text("close_at").notNull(),
+    max_quota: integer("max_quota").notNull(),
+    reserved_qty: integer("reserved_qty").notNull().default(0),
+    estimated_ship_date: text("estimated_ship_date").notNull(),
+    allow_dp: integer("allow_dp", { mode: "boolean" }).notNull().default(false),
+    dp_percentage: integer("dp_percentage"),
+    status: text("status").notNull().default("draft"), // 'draft' | 'open' | 'closed' | 'completed'
+  },
+  (table) => [
+    index("preorder_batches_store_id_idx").on(table.store_id),
+    index("preorder_batches_product_id_idx").on(table.product_id),
+  ]
+);
+
+export const promotions = sqliteTable(
+  "promotions",
+  {
+    id: text("id").primaryKey(),
+    store_id: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    type: text("type").notNull(), // 'voucher' | 'item_discount'
+    code: text("code"),
+    target_product_id: text("target_product_id").references(() => products.id, {
+      onDelete: "set null",
+    }),
+    discount_type: text("discount_type").notNull(), // 'fixed' | 'percentage'
+    discount_value: integer("discount_value").notNull(),
+    min_order_amount: integer("min_order_amount").notNull().default(0),
+    max_uses: integer("max_uses"),
+    used_count: integer("used_count").notNull().default(0),
+    starts_at: text("starts_at").notNull(),
+    ends_at: text("ends_at").notNull(),
+    is_active: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  },
+  (table) => [
+    index("promotions_store_id_idx").on(table.store_id),
+    uniqueIndex("promotions_store_code_uidx").on(table.store_id, table.code),
+  ]
+);
+
+export const customers = sqliteTable(
+  "customers",
+  {
+    id: text("id").primaryKey(),
+    store_id: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    phone: text("phone").notNull(),
+    email: text("email"),
+    address: text("address"),
+    created_at: text("created_at").notNull(),
+    updated_at: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("customers_store_id_idx").on(table.store_id),
+    uniqueIndex("customers_store_phone_uidx").on(table.store_id, table.phone),
+  ]
+);
+
+export const orders = sqliteTable(
+  "orders",
+  {
+    id: text("id").primaryKey(),
+    store_id: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    customer_id: text("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "restrict" }),
+    order_number: text("order_number").notNull(),
+    order_token: text("order_token").notNull(),
+    order_type: text("order_type").notNull(), // 'ready_stock' | 'preorder'
+    preorder_batch_id: text("preorder_batch_id").references(
+      () => preorderBatches.id,
+      { onDelete: "set null" }
+    ),
+    channel: text("channel").notNull().default("microsite"), // 'microsite' | 'whatsapp' | 'offline'
+    subtotal: integer("subtotal").notNull(),
+    promo_id: text("promo_id").references(() => promotions.id, {
+      onDelete: "set null",
+    }),
+    discount_amount: integer("discount_amount").notNull().default(0),
+    shipping_fee: integer("shipping_fee").notNull().default(0),
+    total_amount: integer("total_amount").notNull(),
+    payment_plan: text("payment_plan").notNull().default("full"), // 'full' | 'dp'
+    dp_amount_due: integer("dp_amount_due").notNull().default(0),
+    status: text("status").notNull().default("pending_payment"),
+    notes: text("notes"),
+    created_at: text("created_at").notNull(),
+    updated_at: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("orders_store_id_idx").on(table.store_id),
+    index("orders_customer_id_idx").on(table.customer_id),
+    uniqueIndex("orders_order_token_uidx").on(table.order_token),
+    uniqueIndex("orders_store_order_number_uidx").on(
+      table.store_id,
+      table.order_number
+    ),
+  ]
+);
+
+export const orderItems = sqliteTable(
+  "order_items",
+  {
+    id: text("id").primaryKey(),
+    order_id: text("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    product_id: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "restrict" }),
+    product_name_snapshot: text("product_name_snapshot").notNull(),
+    unit_price_snapshot: integer("unit_price_snapshot").notNull(),
+    cost_price_snapshot: integer("cost_price_snapshot").notNull(),
+    quantity: integer("quantity").notNull(),
+    line_total: integer("line_total").notNull(),
+  },
+  (table) => [index("order_items_order_id_idx").on(table.order_id)]
+);
+
+export const orderPayments = sqliteTable(
+  "order_payments",
+  {
+    id: text("id").primaryKey(),
+    order_id: text("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    payment_stage: text("payment_stage").notNull(), // 'full' | 'dp' | 'settlement'
+    amount: integer("amount").notNull(),
+    proof_url: text("proof_url"),
+    status: text("status").notNull().default("pending_verification"), // 'pending_verification' | 'verified' | 'rejected'
+    verified_by: text("verified_by"),
+    verified_at: text("verified_at"),
+    rejection_reason: text("rejection_reason"),
+    created_at: text("created_at").notNull(),
+  },
+  (table) => [index("order_payments_order_id_idx").on(table.order_id)]
+);
+
+export type StoreRow = typeof stores.$inferSelect;
+export type ProductRow = typeof products.$inferSelect;
+export type ProductPriceRow = typeof productPrices.$inferSelect;
+export type PreorderBatchRow = typeof preorderBatches.$inferSelect;
+export type PromotionRow = typeof promotions.$inferSelect;
+export type CustomerRow = typeof customers.$inferSelect;
+export type OrderRow = typeof orders.$inferSelect;
+export type OrderItemRow = typeof orderItems.$inferSelect;
+export type OrderPaymentRow = typeof orderPayments.$inferSelect;
