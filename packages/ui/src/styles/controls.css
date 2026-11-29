@@ -1,0 +1,148 @@
+/* --------------------------------------------------------------------------
+   8. Token-Backed Accessible Native Control Primitives
+   Hand-authored CSS concatenated into tokens.css by scripts/generate-tokens-css.mjs
+   -------------------------------------------------------------------------- */
+:root {
+  /* Reusable checkbox icons */
+  --niwa-icon-check: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'></polyline></svg>");
+  --niwa-icon-dash: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'><line x1='5' y1='12' x2='19' y2='12'></line></svg>");
+}
+
+@layer components {
+  .niwa-checkbox {
+    --checkbox-size: 1.25rem;
+    --checkbox-icon-size: 0.75rem;
+
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    inline-size: var(--checkbox-size);
+    block-size: var(--checkbox-size);
+    flex-shrink: 0;
+    margin: 0;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--border-strong);
+    background-color: var(--surface);
+    color: var(--primary-foreground);
+    cursor: pointer;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        background-color var(--duration-fast) var(--ease-calm),
+        border-color var(--duration-fast) var(--ease-calm);
+    }
+
+    &::before {
+      content: "";
+      inline-size: var(--checkbox-icon-size);
+      block-size: var(--checkbox-icon-size);
+      background-color: currentColor;
+      mask: var(--checkbox-icon) no-repeat center / contain;
+      scale: 0;
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition: scale var(--duration-fast) var(--ease-calm);
+      }
+
+      @media (forced-colors: active) {
+        background-color: HighlightText;
+      }
+    }
+
+    &:checked {
+      --checkbox-icon: var(--niwa-icon-check);
+      border-color: var(--primary);
+      background-color: var(--primary);
+    }
+
+    &:indeterminate {
+      --checkbox-icon: var(--niwa-icon-dash);
+      border-color: var(--primary);
+      background-color: var(--primary);
+    }
+
+    &:is(:checked, :indeterminate)::before {
+      scale: 1;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+  }
+
+  .niwa-switch {
+    --switch-width: 2.75rem;
+    --switch-height: 1.625rem;
+    --switch-thumb: 1.25rem;
+    --switch-pad: 0.1875rem;
+
+    appearance: none;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    inline-size: var(--switch-width);
+    block-size: var(--switch-height);
+    flex-shrink: 0;
+    margin: 0;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-strong);
+    background-color: var(--track);
+    cursor: pointer;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        background-color var(--duration-fast) var(--ease-calm),
+        border-color var(--duration-fast) var(--ease-calm);
+    }
+
+    &::before {
+      content: "";
+      inline-size: var(--switch-thumb);
+      block-size: var(--switch-thumb);
+      border-radius: var(--radius-pill);
+      background-color: var(--surface);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+      transform: translateX(var(--switch-pad));
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition: transform var(--duration-fast) var(--ease-calm);
+      }
+
+      @media (forced-colors: active) {
+        background-color: CanvasText;
+      }
+    }
+
+    &:checked {
+      border-color: var(--primary);
+      background-color: var(--primary);
+
+      &::before {
+        transform: translateX(
+          calc(var(--switch-width) - var(--switch-thumb) - var(--switch-pad) - 2px)
+        );
+        background-color: var(--primary-foreground);
+
+        @media (forced-colors: active) {
+          background-color: HighlightText;
+        }
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+  }
+}
