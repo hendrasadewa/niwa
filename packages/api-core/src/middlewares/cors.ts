@@ -60,6 +60,42 @@ export type OriginCorsOptions<TEnv extends Env = CorsEnv> = {
   onOriginRejected?: (c: Context<TEnv>, origin: string) => never;
 };
 
+function applyResponseHeaders<TEnv extends Env>(
+  c: Context<TEnv>,
+  headers: ReadonlyArray<readonly [string, string]>,
+  appendVaryOrigin = false
+): void {
+  const apply = (target: Headers) => {
+    for (const [key, value] of headers) {
+      target.set(key, value);
+    }
+    if (appendVaryOrigin) {
+      const existingVary = target.get("Vary");
+      if (!existingVary) {
+        target.set("Vary", "Origin");
+      } else if (
+        !existingVary
+          .split(",")
+          .some((part) => part.trim().toLowerCase() === "origin")
+      ) {
+        target.append("Vary", "Origin");
+      }
+    }
+  };
+
+  try {
+    apply(c.res.headers);
+  } catch {
+    const mutableHeaders = new Headers(c.res.headers);
+    apply(mutableHeaders);
+    c.res = new Response(c.res.body, {
+      status: c.res.status,
+      statusText: c.res.statusText,
+      headers: mutableHeaders,
+    });
+  }
+}
+
 export function createOriginCorsMiddleware<TEnv extends Env = CorsEnv>(
   options: OriginCorsOptions<TEnv> = {}
 ) {
@@ -76,16 +112,24 @@ export function createOriginCorsMiddleware<TEnv extends Env = CorsEnv>(
 
   return createMiddleware<TEnv>(async (c, next) => {
     if (publicReadPaths.some((prefix) => c.req.path.startsWith(prefix))) {
-      c.header("Access-Control-Allow-Origin", "*");
-      c.header("Access-Control-Allow-Methods", "GET, OPTIONS");
+      const publicHeaders: ReadonlyArray<readonly [string, string]> = [
+        ["Access-Control-Allow-Origin", "*"],
+        ["Access-Control-Allow-Methods", "GET, OPTIONS"],
+      ];
       if (c.req.method === "OPTIONS") {
+        for (const [key, value] of publicHeaders) {
+          c.header(key, value);
+        }
         return c.body(null, 204);
       }
       await next();
+      applyResponseHeaders(c, publicHeaders);
       return;
     }
 
     const origin = c.req.header("Origin");
+    let corsHeaders: Array<readonly [string, string]> | null = null;
+
     if (origin) {
       let allowed = false;
       if (isAllowed) {
@@ -101,23 +145,34 @@ export function createOriginCorsMiddleware<TEnv extends Env = CorsEnv>(
       }
 
       if (allowed) {
-        c.header("Access-Control-Allow-Origin", origin);
+        corsHeaders = [["Access-Control-Allow-Origin", origin]];
         if (allowCredentials) {
-          c.header("Access-Control-Allow-Credentials", "true");
+          corsHeaders.push(["Access-Control-Allow-Credentials", "true"]);
         }
-        c.header("Access-Control-Allow-Methods", allowMethods);
-        c.header("Access-Control-Allow-Headers", allowHeaders);
-        c.header("Access-Control-Max-Age", String(maxAge));
-        c.header("Vary", "Origin");
+        corsHeaders.push(
+          ["Access-Control-Allow-Methods", allowMethods],
+          ["Access-Control-Allow-Headers", allowHeaders],
+          ["Access-Control-Max-Age", String(maxAge)]
+        );
       } else if (c.req.method === "OPTIONS" && onOriginRejected) {
         onOriginRejected(c, origin);
       }
     }
 
     if (c.req.method === "OPTIONS") {
+      if (corsHeaders) {
+        for (const [key, value] of corsHeaders) {
+          c.header(key, value);
+        }
+        c.header("Vary", "Origin");
+      }
       return c.body(null, 204);
     }
 
     await next();
+
+    if (corsHeaders) {
+      applyResponseHeaders(c, corsHeaders, true);
+    }
   });
 }

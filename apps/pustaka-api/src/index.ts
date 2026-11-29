@@ -20,6 +20,7 @@ app.use(
     xFrameOptions: "DENY",
     xContentTypeOptions: "nosniff",
     referrerPolicy: "strict-origin-when-cross-origin",
+    crossOriginResourcePolicy: "same-site",
   })
 );
 app.use(
