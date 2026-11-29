@@ -11,18 +11,29 @@
   "author": "Hendra Sadewa <me@hendrasadewa.com>",
   "packageManager": "pnpm@10.32.1",
   "scripts": {
+    "generate:build-info": "node scripts/generate-build-info.mjs",
+    "predev": "pnpm run generate:build-info",
     "dev": "next dev --port 3000",
+    "prebuild": "pnpm run generate:build-info",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "pretypecheck": "pnpm run generate:build-info",
     "typecheck": "next typegen && tsc --noEmit",
+    "prepreview": "pnpm run generate:build-info",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "predeploy": "pnpm run generate:build-info",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
   },
   "dependencies": {
+    "@niwa/blog-validators": "workspace:*",
+    "@niwa/ui": "workspace:*",
+    "clsx": "catalog:",
+    "lucide-react": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "tailwind-merge": "catalog:"
   },
   "devDependencies": {
     "@opennextjs/cloudflare": "catalog:",

@@ -122,6 +122,7 @@ jobs:
             web:
               - 'apps/web/**'
               - 'packages/ui/**'
+              - 'packages/validators/blog/**'
 
   deploy-auth-api:
     needs: changes
@@ -370,9 +371,14 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NEXT_PUBLIC_SITE_URL: https://hendrasadewa.com
+      NEXT_PUBLIC_BLOG_SITE_URL: https://blog.hendrasadewa.com
+      NEXT_PUBLIC_BLOG_API_URL: https://blog.api.hendrasadewa.com
       NEXT_PUBLIC_API_URL: https://api.hendrasadewa.com
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 30
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

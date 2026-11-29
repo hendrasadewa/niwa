@@ -12,7 +12,16 @@
   "assets": {
     "directory": ".open-next/assets"
   },
+  "services": [
+    {
+      "binding": "BLOG_API",
+      "service": "niwa-blog-api"
+    }
+  ],
   "vars": {
+    "NEXT_PUBLIC_SITE_URL": "https://hendrasadewa.com",
+    "NEXT_PUBLIC_BLOG_SITE_URL": "https://blog.hendrasadewa.com",
+    "NEXT_PUBLIC_BLOG_API_URL": "https://blog.api.hendrasadewa.com",
     "NEXT_PUBLIC_API_URL": "https://api.hendrasadewa.com"
   }
 }
