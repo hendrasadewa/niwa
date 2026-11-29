@@ -31,7 +31,8 @@ export function atUriToBskyWebUrl(uri: string, handle?: string): string {
   const did = parts[0];
   const rkey = parts[2];
   if (!did || !rkey) return "https://bsky.app";
-  return `https://bsky.app/profile/${encodeURIComponent(handle || did)}/post/${encodeURIComponent(rkey)}`;
+  const actor = encodeURIComponent(handle || did).replaceAll("%3A", ":");
+  return `https://bsky.app/profile/${actor}/post/${encodeURIComponent(rkey)}`;
 }
 
 function mapThreadNode(node: RawBskyThreadNode): BskyThreadPostDto | null {
