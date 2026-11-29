@@ -21,7 +21,7 @@ export interface ColorSchemeToggleProps {
 export function ColorSchemeToggle({
   className,
   label = "Color scheme preference",
-  variant = "segmented",
+  variant = "icon",
 }: ColorSchemeToggleProps) {
   const [preference, setPreference] = useState<ColorSchemePreference>(() =>
     getStoredColorScheme()

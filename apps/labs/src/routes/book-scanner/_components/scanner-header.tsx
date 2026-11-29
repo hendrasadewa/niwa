@@ -53,7 +53,7 @@ export function ScannerHeader({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <ColorSchemeToggle className="hidden sm:inline-flex" />
+        <ColorSchemeToggle variant="icon" />
         {historyCount > 0 && (
           <Button variant="danger" size="sm" onClick={onClearHistory}>
             Clear History ({historyCount})

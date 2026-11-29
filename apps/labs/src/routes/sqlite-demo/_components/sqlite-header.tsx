@@ -53,7 +53,7 @@ export function SqliteHeader({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <ColorSchemeToggle className="hidden sm:inline-flex" />
+        <ColorSchemeToggle variant="icon" />
         <Button
           variant="secondary"
           size="sm"
