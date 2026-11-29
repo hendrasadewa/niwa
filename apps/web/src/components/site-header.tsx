@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import { ColorSchemeToggle } from "@niwa/ui/components";
+import { AppHeader } from "@niwa/ui/templates";
 import { cn } from "@niwa/ui/utils";
 import { SITE_PROFILE } from "@/content/site";
 
@@ -21,6 +22,40 @@ const BLOG_URL =
   process.env.NEXT_PUBLIC_BLOG_SITE_URL?.replace(/\/+$/, "") ||
   "https://blog.hendrasadewa.com";
 
+function NavLinks({ pathname }: { pathname: string | null }) {
+  return (
+    <>
+      {NAV_ITEMS.map((item) => {
+        const active = pathname === item.href;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs sm:text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+              active
+                ? "bg-primary-soft font-medium text-primary-soft-foreground"
+                : "text-muted-foreground hover:bg-surface-muted hover:text-foreground"
+            )}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+      <a
+        href={BLOG_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-xs sm:text-sm text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        Blog
+        <ArrowUpRight className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
+      </a>
+    </>
+  );
+}
+
 export function SiteHeader() {
   const pathname = usePathname();
   const isClient = useSyncExternalStore(
@@ -30,11 +65,12 @@ export function SiteHeader() {
   );
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border/80 bg-background/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-4 px-6">
+    <AppHeader
+      maxWidth="4xl"
+      brand={
         <Link
           href="/"
-          className="group flex items-baseline gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring rounded-sm"
+          className="group flex items-baseline gap-2.5 whitespace-nowrap rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
         >
           <span className="font-serif text-lg font-medium tracking-[-0.015em] text-foreground transition-colors group-hover:text-primary">
             {SITE_PROFILE.name}
@@ -43,48 +79,29 @@ export function SiteHeader() {
             / {SITE_PROFILE.monogram}
           </span>
         </Link>
-
-        <div className="flex items-center gap-1 sm:gap-2">
-          <nav aria-label="Primary" className="flex items-center gap-0.5 sm:gap-1">
-            {NAV_ITEMS.map((item) => {
-              const active = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "rounded-full px-3 py-1.5 text-xs sm:text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                    active
-                      ? "bg-primary-soft font-medium text-primary-soft-foreground"
-                      : "text-muted-foreground hover:bg-surface-muted hover:text-foreground"
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-            <a
-              href={BLOG_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs sm:text-sm text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              Blog
-              <ArrowUpRight className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
-            </a>
+      }
+      actions={
+        <div className="flex items-center gap-2">
+          <nav aria-label="Primary" className="hidden items-center gap-1 sm:flex">
+            <NavLinks pathname={pathname} />
           </nav>
 
           {isClient ? (
-            <ColorSchemeToggle variant="icon" className="ml-1" />
+            <ColorSchemeToggle variant="icon" />
           ) : (
             <span
               aria-hidden="true"
-              className="ml-1 inline-flex h-9 w-9 rounded-full border border-border bg-surface"
+              className="inline-flex h-9 w-9 rounded-full border border-border bg-surface"
             />
           )}
         </div>
-      </div>
-    </header>
+      }
+      subNavClassName="sm:hidden"
+      subNav={
+        <nav aria-label="Primary" className="flex items-center gap-1">
+          <NavLinks pathname={pathname} />
+        </nav>
+      }
+    />
   );
 }
