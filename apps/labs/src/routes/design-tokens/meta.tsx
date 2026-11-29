@@ -1,15 +1,19 @@
-export function DesignTokensMeta() {
+export function DesignTokensMeta({ section }: { section?: string }) {
+  const title = section
+    ? `${section} — Design System | niwa labs`
+    : "Design System | niwa labs";
+
   return (
     <>
-      <title>Design Tokens | niwa labs</title>
+      <title>{title}</title>
       <meta
         name="description"
-        content="Interactive showcase of Niwa design tokens: Sage botanical base, Auth Terracotta accent, Playfair Display & Open Sans typography, and light/dark themes."
+        content="Niwa design system documentation: foundations, theming across 4 brands, and live @niwa/ui component pages."
       />
-      <meta property="og:title" content="Design Tokens | niwa labs" />
+      <meta property="og:title" content={title} />
       <meta
         property="og:description"
-        content="Interactive showcase of Niwa design tokens, color palettes, typography, radii, elevation, and accessible controls."
+        content="Color, typography, spacing, radius, elevation, motion, brand theming, and real @niwa/ui components."
       />
     </>
   );
