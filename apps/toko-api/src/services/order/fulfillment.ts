@@ -64,6 +64,7 @@ export function createOrderFulfillmentMethods(deps: {
           shouldRestore && hydrated.order.order_type === "ready_stock"
             ? hydrated.items.map((i) => ({
                 productId: i.product_id,
+                variantId: i.variant_id,
                 quantity: i.quantity,
               }))
             : undefined,

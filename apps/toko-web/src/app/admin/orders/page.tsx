@@ -415,15 +415,25 @@ export default function AdminOrdersPage() {
                             className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-border p-3 text-xs"
                           >
                             <div className="space-y-0.5">
-                              <div className="flex items-center gap-2 font-medium">
+                              <div className="flex flex-wrap items-center gap-2 font-medium">
                                 <span className="uppercase">
                                   {pay.payment_stage}
                                 </span>
                                 <span>· {formatIdr(pay.amount)}</span>
+                                <Badge variant="secondary" className="uppercase">
+                                  {pay.payment_method.replace("_", " ")}
+                                </Badge>
                                 <Badge variant="outline" className="capitalize">
                                   {pay.status.replace("_", " ")}
                                 </Badge>
                               </div>
+                              {pay.payment_method === "cash" &&
+                                pay.amount_tendered !== null && (
+                                  <div className="text-[11px] text-muted-foreground">
+                                    Cash: {formatIdr(pay.amount_tendered)} ·
+                                    Change: {formatIdr(pay.change_amount ?? 0)}
+                                  </div>
+                                )}
                               {pay.rejection_reason && (
                                 <div className="text-destructive">
                                   Rejected: {pay.rejection_reason}

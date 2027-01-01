@@ -46,6 +46,29 @@ export function createCustomerRepo(db: Database) {
       const [created] = await db.insert(customers).values(data).returning();
       return created!;
     },
+
+    async getOrCreateWalkIn(
+      storeId: string,
+      id: string,
+      now: string
+    ): Promise<CustomerRow> {
+      const existing = await this.findByStoreAndPhone(storeId, "WALKIN");
+      if (existing) return existing;
+      const [created] = await db
+        .insert(customers)
+        .values({
+          id,
+          store_id: storeId,
+          name: "Walk-in Customer",
+          phone: "WALKIN",
+          email: null,
+          address: null,
+          created_at: now,
+          updated_at: now,
+        })
+        .returning();
+      return created!;
+    },
   };
 }
 

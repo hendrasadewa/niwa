@@ -20,3 +20,31 @@ html {
     font-family: var(--font-sans);
   }
 }
+
+@media print {
+  @page {
+    margin: 4mm;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .pos-receipt-printable,
+  .pos-receipt-printable * {
+    visibility: visible !important;
+  }
+
+  .pos-receipt-printable {
+    position: fixed !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    max-width: 80mm !important;
+    margin: 0 auto !important;
+    padding: 4mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+}

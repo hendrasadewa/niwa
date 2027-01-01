@@ -5,6 +5,7 @@ import {
   type Order,
   type OrderStatus,
   type OrderType,
+  type PaymentMethod,
   type PaymentPlan,
   type PaymentStage,
   type PaymentStatus,
@@ -21,6 +22,7 @@ export function toDomainOrder(hydrated: HydratedOrderRow): Order {
     customerId: order.customer_id,
     orderNumber: order.order_number,
     orderToken: order.order_token,
+    clientOrderId: order.client_order_id,
     orderType: order.order_type as OrderType,
     preorderBatchId: order.preorder_batch_id,
     items: items.map((i) =>
@@ -39,7 +41,12 @@ export function toDomainOrder(hydrated: HydratedOrderRow): Order {
       createOrderPayment({
         id: p.id,
         stage: p.payment_stage as PaymentStage,
+        method: (p.payment_method as PaymentMethod) ?? "bank_transfer",
         amount: createMoney(p.amount),
+        amountTendered:
+          p.amount_tendered !== null ? createMoney(p.amount_tendered) : null,
+        changeAmount:
+          p.change_amount !== null ? createMoney(p.change_amount) : null,
         proofUrl: p.proof_url,
         status: p.status as PaymentStatus,
         verifiedBy: p.verified_by,

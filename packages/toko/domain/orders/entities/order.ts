@@ -24,6 +24,7 @@ export interface Order {
   readonly customerId: string;
   readonly orderNumber: string;
   readonly orderToken: string;
+  readonly clientOrderId: string | null;
   readonly orderType: OrderType;
   readonly preorderBatchId: string | null;
   readonly items: readonly OrderItem[];
@@ -45,6 +46,7 @@ export interface CreateOrderInput {
   customerId: string;
   orderNumber: string;
   orderToken: string;
+  clientOrderId?: string | null;
   orderType: OrderType;
   preorderBatchId?: string | null;
   items: readonly OrderItem[];
@@ -93,6 +95,7 @@ export function createOrder(input: CreateOrderInput): Order {
     customerId: input.customerId.trim(),
     orderNumber: input.orderNumber,
     orderToken: input.orderToken,
+    clientOrderId: input.clientOrderId?.trim() || null,
     orderType: input.orderType,
     preorderBatchId: input.preorderBatchId ?? null,
     items: Object.freeze([...input.items]),

@@ -2,10 +2,12 @@ import {
   executeCheckoutPreorder,
   executeCheckoutReadyStock,
   executeCreateManualOrder,
+  executeCreatePosOrder,
 } from "@niwa/toko/application";
 import type {
   ManualOrderInput,
   OrderDto,
+  PosOrderInput,
   PreorderCheckoutInput,
   ReadyStockCheckoutInput,
 } from "@niwa/toko-validators";
@@ -374,6 +376,162 @@ export function createOrderCheckoutMethods(deps: {
       });
 
       return toOrderDto(created, { includeCostPrice: true });
+    },
+
+    async createPosOrder(
+      storeId: string,
+      user: AuthUser,
+      input: PosOrderInput
+    ): Promise<{
+      order: OrderDto;
+      stockWarnings: string[];
+      idempotentHit: boolean;
+    }> {
+      await storeService.assertStoreOwner(storeId, user);
+
+      // Idempotency guard for offline-first POS retries
+      const existing = await orderRepo.findByStoreAndClientOrderId(
+        storeId,
+        input.client_order_id
+      );
+      if (existing) {
+        return {
+          order: toOrderDto(existing, { includeCostPrice: true }),
+          stockWarnings: [],
+          idempotentHit: true,
+        };
+      }
+
+      const soldAt = input.sold_at ?? new Date().toISOString();
+      const orderId = generateId("ord");
+      const paymentId = generateId("pay");
+      const seq = (await orderRepo.countByStore(storeId)) + 1;
+      const staging = createCheckoutStagingRepos({
+        productRepo,
+        batchRepo,
+        promotionRepo,
+      });
+
+      const hasCustomerPhone = Boolean(
+        input.customer?.phone && input.customer.phone.trim().length >= 8
+      );
+      const customer = hasCustomerPhone
+        ? await customerRepo.upsert({
+            id: generateId("cust"),
+            store_id: storeId,
+            name: input.customer?.name?.trim() || "Walk-in Customer",
+            phone: normalizePhone(input.customer!.phone!),
+            email: input.customer?.email || null,
+            address: null,
+            created_at: soldAt,
+            updated_at: soldAt,
+          })
+        : await customerRepo.getOrCreateWalkIn(
+            storeId,
+            generateId("cust"),
+            soldAt
+          );
+
+      let result;
+      try {
+        result = await executeCreatePosOrder(
+          {
+            productRepo: staging.productRepo,
+            promotionRepo: staging.promotionRepo,
+            orderRepo: staging.orderRepo,
+            generateOrderItemId: () => generateId("oi"),
+          },
+          {
+            orderId,
+            paymentId,
+            storeId,
+            customerId: customer.id,
+            verifiedBy: user.id,
+            orderNumber: generateOrderNumber(seq, new Date(soldAt)),
+            orderToken: generateOrderToken(28),
+            clientOrderId: input.client_order_id,
+            items: input.items.map((i) => ({
+              productId: i.product_id,
+              variantId: i.variant_id,
+              quantity: i.quantity,
+            })),
+            paymentMethod: input.payment_method,
+            amountTendered: input.amount_tendered ?? null,
+            voucherCode: input.voucher_code,
+            allowOfflineOversell: input.offline_queued,
+            soldAt,
+          }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
+      }
+
+      const { order, payment, appliedPromotionId, stockWarnings } = result;
+      const created = await orderRepo.createOrderAtomic({
+        order: {
+          id: order.id,
+          store_id: order.storeId,
+          customer_id: order.customerId,
+          order_number: order.orderNumber,
+          order_token: order.orderToken,
+          client_order_id: order.clientOrderId,
+          order_type: order.orderType,
+          preorder_batch_id: null,
+          channel: "offline",
+          subtotal: order.subtotal.amount,
+          promo_id: appliedPromotionId,
+          discount_amount: order.discountAmount.amount,
+          shipping_fee: 0,
+          total_amount: order.totalAmount.amount,
+          payment_plan: "full",
+          dp_amount_due: 0,
+          status: order.status,
+          notes: input.notes || null,
+          created_at: soldAt,
+          updated_at: soldAt,
+        },
+        items: order.items.map((item) => ({
+          id: item.id,
+          order_id: order.id,
+          product_id: item.productId,
+          variant_id: item.variantId,
+          product_code_snapshot:
+            staging.productCodes.get(item.productId) || null,
+          product_name_snapshot: item.productNameSnapshot,
+          variant_label_snapshot: item.variantLabelSnapshot,
+          unit_price_snapshot: item.unitPriceSnapshot.amount,
+          cost_price_snapshot: item.costPriceSnapshot.amount,
+          quantity: item.quantity,
+          line_total: item.lineTotal.amount,
+        })),
+        initialPayment: {
+          id: payment.id,
+          order_id: order.id,
+          payment_stage: payment.stage,
+          payment_method: payment.method,
+          amount: payment.amount.amount,
+          amount_tendered: payment.amountTendered?.amount ?? null,
+          change_amount: payment.changeAmount?.amount ?? null,
+          proof_url: null,
+          status: payment.status,
+          verified_by: payment.verifiedBy,
+          verified_at: payment.verifiedAt,
+          rejection_reason: null,
+          created_at: payment.createdAt,
+        },
+        stockDecrements: order.items.map((item) => ({
+          productId: item.productId,
+          variantId: item.variantId,
+          quantity: item.quantity,
+        })),
+        promoId: appliedPromotionId,
+      });
+
+      return {
+        order: toOrderDto(created, { includeCostPrice: true }),
+        stockWarnings: [...stockWarnings],
+        idempotentHit: false,
+      };
     },
   };
 }

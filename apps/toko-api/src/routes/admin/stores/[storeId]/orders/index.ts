@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "../../../../../types/env";
 import {
   ManualOrderSchema,
+  PosOrderSchema,
   UpdateOrderStatusSchema,
   validate,
 } from "../../../../../validators";
@@ -31,6 +32,16 @@ export const storeOrdersRoutes = new Hono<AppEnv>()
       body
     );
     return c.json({ order }, 201);
+  })
+  .post("/pos", validate("json", PosOrderSchema), async (c) => {
+    const user = c.get("user")!;
+    const storeId = requireParam(c, "storeId");
+    const body = c.req.valid("json");
+    const result = await getOrderService(c).createPosOrder(storeId, user, body);
+    return c.json(
+      { order: result.order, stock_warnings: result.stockWarnings },
+      result.idempotentHit ? 200 : 201
+    );
   })
   .patch(
     "/:orderId/status",

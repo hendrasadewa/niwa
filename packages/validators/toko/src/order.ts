@@ -32,6 +32,22 @@ export const PaymentStatusSchema = z.enum([
 ]);
 export type PaymentStatus = z.infer<typeof PaymentStatusSchema>;
 
+export const PaymentMethodSchema = z.enum([
+  "cash",
+  "qris",
+  "bank_transfer",
+  "card",
+  "other",
+]);
+export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
+
+export const PosCustomerInputSchema = z.object({
+  name: z.string().trim().max(100).optional().or(z.literal("")),
+  phone: z.string().trim().max(24).optional().or(z.literal("")),
+  email: z.string().trim().email().optional().or(z.literal("")),
+});
+export type PosCustomerInput = z.infer<typeof PosCustomerInputSchema>;
+
 export const GuestCustomerInputSchema = z.object({
   name: z.string().trim().min(2, "Full name is required").max(100),
   phone: z.string().trim().min(8, "WhatsApp/phone is required").max(24),
@@ -91,6 +107,27 @@ export const ManualOrderSchema = z.object({
 });
 export type ManualOrderInput = z.infer<typeof ManualOrderSchema>;
 
+export const PosOrderSchema = z.object({
+  client_order_id: z.string().trim().min(4).max(80),
+  sold_at: z.string().datetime().optional(),
+  offline_queued: z.boolean().default(false),
+  customer: PosCustomerInputSchema.optional(),
+  items: z
+    .array(
+      z.object({
+        product_id: z.string().trim().min(1),
+        variant_id: z.string().trim().min(1).optional(),
+        quantity: z.number().int().min(1).max(100),
+      })
+    )
+    .min(1, "Cart must contain at least one item"),
+  payment_method: PaymentMethodSchema,
+  amount_tendered: z.number().int().min(0).nullable().optional(),
+  voucher_code: z.string().trim().toUpperCase().max(32).optional().or(z.literal("")),
+  notes: z.string().trim().max(500).optional().or(z.literal("")),
+});
+export type PosOrderInput = z.infer<typeof PosOrderSchema>;
+
 export const UpdateOrderStatusSchema = z.object({
   status: OrderStatusSchema,
   tracking_number: z.string().trim().max(120).nullable().optional(),
@@ -137,7 +174,10 @@ export interface OrderPaymentDto {
   id: string;
   order_id: string;
   payment_stage: PaymentStage;
+  payment_method: PaymentMethod;
   amount: number;
+  amount_tendered: number | null;
+  change_amount: number | null;
   proof_url: string | null;
   status: PaymentStatus;
   verified_by: string | null;
@@ -156,6 +196,7 @@ export interface OrderDto {
   customer_address: string | null;
   order_number: string;
   order_token: string;
+  client_order_id: string | null;
   order_type: OrderType;
   preorder_batch_id: string | null;
   preorder_batch_name?: string | null;

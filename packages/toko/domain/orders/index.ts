@@ -19,6 +19,7 @@ export {
 export {
   createOrderPayment,
   type OrderPayment,
+  type PaymentMethod,
   type PaymentStage,
   type PaymentStatus,
 } from "./entities/order-payment.ts";

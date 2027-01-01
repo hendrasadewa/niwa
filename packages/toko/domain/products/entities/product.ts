@@ -293,10 +293,11 @@ export function updateProductVariant(
 export function deductProductStock(
   product: Product,
   variantId: string,
-  quantity: number
+  quantity: number,
+  options?: { allowOversell?: boolean }
 ): Product {
   return updateVariant(product, variantId, (v) =>
-    deductVariantStock(v, quantity)
+    deductVariantStock(v, quantity, options)
   );
 }
 

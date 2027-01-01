@@ -19,6 +19,13 @@ export {
   type ManualOrderItemInput,
 } from "./create-manual-order.ts";
 export {
+  executeCreatePosOrder,
+  type CreatePosOrderCommand,
+  type CreatePosOrderDeps,
+  type CreatePosOrderResult,
+  type PosOrderItemInput,
+} from "./create-pos-order.ts";
+export {
   executeSubmitPaymentProof,
   type SubmitPaymentProofCommand,
   type SubmitPaymentProofDeps,

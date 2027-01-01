@@ -149,6 +149,25 @@ export function createOrderRepo(db: Database) {
       return hydrated ?? null;
     },
 
+    async findByStoreAndClientOrderId(
+      storeId: string,
+      clientOrderId: string
+    ): Promise<HydratedOrderRow | null> {
+      const [row] = await db
+        .select()
+        .from(orders)
+        .where(
+          and(
+            eq(orders.store_id, storeId),
+            eq(orders.client_order_id, clientOrderId)
+          )
+        )
+        .limit(1);
+      if (!row) return null;
+      const [hydrated] = await hydrateOrders([row]);
+      return hydrated ?? null;
+    },
+
     async findPaymentById(paymentId: string): Promise<OrderPaymentRow | null> {
       const [row] = await db
         .select()
@@ -280,7 +299,11 @@ export function createOrderRepo(db: Database) {
       trackingNumber?: string | null;
       courier?: string | null;
       updatedAt: string;
-      restoreStock?: Array<{ productId: string; quantity: number }>;
+      restoreStock?: Array<{
+        productId: string;
+        variantId?: string | null;
+        quantity: number;
+      }>;
       releaseBatchQuota?: { batchId: string; quantity: number } | null;
     }): Promise<HydratedOrderRow> {
       const statements: any[] = [
@@ -301,6 +324,17 @@ export function createOrderRepo(db: Database) {
 
       if (params.restoreStock) {
         for (const item of params.restoreStock) {
+          if (item.variantId) {
+            statements.push(
+              db
+                .update(productVariants)
+                .set({
+                  stock_qty: sql`${productVariants.stock_qty} + ${item.quantity}`,
+                  updated_at: params.updatedAt,
+                })
+                .where(eq(productVariants.id, item.variantId))
+            );
+          }
           statements.push(
             db
               .update(products)

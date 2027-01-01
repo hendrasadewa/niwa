@@ -277,6 +277,7 @@ export const orders = sqliteTable(
       .references(() => customers.id, { onDelete: "restrict" }),
     order_number: text("order_number").notNull(),
     order_token: text("order_token").notNull(),
+    client_order_id: text("client_order_id"),
     order_type: text("order_type").notNull(), // 'ready_stock' | 'preorder'
     preorder_batch_id: text("preorder_batch_id").references(
       () => preorderBatches.id,
@@ -306,6 +307,10 @@ export const orders = sqliteTable(
     uniqueIndex("orders_store_order_number_uidx").on(
       table.store_id,
       table.order_number
+    ),
+    uniqueIndex("orders_store_client_order_uidx").on(
+      table.store_id,
+      table.client_order_id
     ),
   ]
 );
@@ -342,7 +347,10 @@ export const orderPayments = sqliteTable(
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),
     payment_stage: text("payment_stage").notNull(), // 'full' | 'dp' | 'settlement'
+    payment_method: text("payment_method").notNull().default("bank_transfer"), // 'cash' | 'qris' | 'bank_transfer' | 'card' | 'other'
     amount: integer("amount").notNull(),
+    amount_tendered: integer("amount_tendered"),
+    change_amount: integer("change_amount"),
     proof_url: text("proof_url"),
     status: text("status").notNull().default("pending_verification"), // 'pending_verification' | 'verified' | 'rejected'
     verified_by: text("verified_by"),

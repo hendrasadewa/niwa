@@ -12,6 +12,7 @@ import {
   Package,
   Receipt,
   Settings,
+  ShoppingBag,
   Store,
   Tag,
 } from "lucide-react";
@@ -43,6 +44,12 @@ import { useAuth } from "@/providers/auth-provider";
 
 const ADMIN_NAV = [
   { href: "/admin", label: "Overview", mobileLabel: "Home", icon: BarChart3 },
+  {
+    href: "/admin/pos",
+    label: "POS",
+    mobileLabel: "POS",
+    icon: ShoppingBag,
+  },
   {
     href: "/admin/orders",
     label: "Orders",

@@ -91,7 +91,8 @@ export function markVariantDefault(
 
 export function deductVariantStock(
   variant: ProductVariant,
-  quantity: number
+  quantity: number,
+  options?: { allowOversell?: boolean }
 ): ProductVariant {
   if (!Number.isInteger(quantity) || quantity <= 0) {
     throw new ProductDomainError(
@@ -99,13 +100,16 @@ export function deductVariantStock(
       "Quantity to deduct must be a positive integer"
     );
   }
-  if (variant.stock < quantity) {
+  if (!options?.allowOversell && variant.stock < quantity) {
     throw new ProductDomainError(
       "INSUFFICIENT_STOCK",
       `Insufficient stock for SKU ${variant.sku}: requested ${quantity}, available ${variant.stock}`
     );
   }
-  return Object.freeze({ ...variant, stock: variant.stock - quantity });
+  return Object.freeze({
+    ...variant,
+    stock: Math.max(0, variant.stock - quantity),
+  });
 }
 
 export function restockVariant(
