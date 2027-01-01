@@ -1,9 +1,11 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../../../../../types/env";
 import {
+  CompletePickupSchema,
   ManualOrderSchema,
   PosOrderSchema,
   UpdateOrderStatusSchema,
+  UpdateShippingFeeSchema,
   validate,
 } from "../../../../../validators";
 import { requireParam } from "../../../../params";
@@ -60,6 +62,40 @@ export const storeOrdersRoutes = new Hono<AppEnv>()
           trackingNumber: body.tracking_number,
           courier: body.courier,
         }
+      );
+      return c.json({ order });
+    }
+  )
+  .patch(
+    "/:orderId/shipping-fee",
+    validate("json", UpdateShippingFeeSchema),
+    async (c) => {
+      const user = c.get("user")!;
+      const storeId = requireParam(c, "storeId");
+      const orderId = c.req.param("orderId");
+      const body = c.req.valid("json");
+      const order = await getOrderService(c).updateOrderShippingFee(
+        storeId,
+        orderId,
+        user,
+        body
+      );
+      return c.json({ order });
+    }
+  )
+  .post(
+    "/:orderId/pickup-complete",
+    validate("json", CompletePickupSchema),
+    async (c) => {
+      const user = c.get("user")!;
+      const storeId = requireParam(c, "storeId");
+      const orderId = c.req.param("orderId");
+      const body = c.req.valid("json");
+      const order = await getOrderService(c).completePickup(
+        storeId,
+        orderId,
+        user,
+        body
       );
       return c.json({ order });
     }

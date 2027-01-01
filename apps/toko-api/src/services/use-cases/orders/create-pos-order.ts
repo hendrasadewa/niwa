@@ -3,12 +3,22 @@ import {
   createOrderItem,
   createOrderPayment,
   OrderDomainError,
+  type FulfillmentType,
   type Order,
   type OrderItem,
   type OrderPayment,
   type OrderRepository,
+  type OrderStatus,
+  type OrderType,
   type PaymentMethod,
+  type PaymentPlan,
 } from "@niwa/toko/domain/orders";
+import {
+  calculateBatchDpAmount,
+  reserveBatchQuota,
+  type PreorderBatch,
+  type PreorderBatchRepository,
+} from "@niwa/toko/domain/preorder-batches";
 import {
   assertProductType,
   deductProductStock,
@@ -42,6 +52,9 @@ export interface CreatePosOrderCommand {
   readonly orderNumber: string;
   readonly orderToken: string;
   readonly clientOrderId: string;
+  readonly orderType?: OrderType;
+  readonly preorderBatchId?: string | null;
+  readonly paymentPlan?: PaymentPlan;
   readonly items: readonly PosOrderItemInput[];
   readonly paymentMethod: PaymentMethod;
   readonly amountTendered?: number | null;
@@ -52,6 +65,7 @@ export interface CreatePosOrderCommand {
 
 export interface CreatePosOrderDeps {
   readonly productRepo: ProductRepository;
+  readonly batchRepo?: PreorderBatchRepository;
   readonly promotionRepo: PromotionRepository;
   readonly orderRepo: OrderRepository;
   readonly generateOrderItemId: () => string;
@@ -61,6 +75,7 @@ export interface CreatePosOrderResult {
   readonly order: Order;
   readonly payment: OrderPayment;
   readonly updatedProducts: readonly Product[];
+  readonly updatedBatch: PreorderBatch | null;
   readonly appliedPromotionId: string | null;
   readonly stockWarnings: readonly string[];
 }
@@ -70,6 +85,9 @@ export async function executeCreatePosOrder(
   command: CreatePosOrderCommand
 ): Promise<CreatePosOrderResult> {
   const soldAt = command.soldAt ?? new Date().toISOString();
+  const orderType: OrderType = command.orderType ?? "ready_stock";
+  const paymentPlan: PaymentPlan =
+    orderType === "preorder" ? (command.paymentPlan ?? "full") : "full";
   const hasVoucher = Boolean(command.voucherCode?.trim());
   const activePromos = hasVoucher
     ? []
@@ -79,6 +97,7 @@ export async function executeCreatePosOrder(
   const orderItems: OrderItem[] = [];
   const stockWarnings: string[] = [];
   let subtotal = createMoney(0);
+  let totalQty = 0;
 
   for (const reqItem of command.items) {
     let product = productCache.get(reqItem.productId);
@@ -93,7 +112,7 @@ export async function executeCreatePosOrder(
       product = loaded;
     }
 
-    assertProductType(product, "ready_stock");
+    assertProductType(product, orderType);
 
     const variant = reqItem.variantId
       ? findVariant(product, reqItem.variantId)
@@ -105,16 +124,18 @@ export async function executeCreatePosOrder(
       );
     }
 
-    if (command.allowOfflineOversell && variant.stock < reqItem.quantity) {
-      stockWarnings.push(
-        `SKU ${variant.sku}: sold ${reqItem.quantity} offline, only ${variant.stock} left in server stock`
-      );
-    }
+    if (orderType === "ready_stock") {
+      if (command.allowOfflineOversell && variant.stock < reqItem.quantity) {
+        stockWarnings.push(
+          `SKU ${variant.sku}: sold ${reqItem.quantity} offline, only ${variant.stock} left in server stock`
+        );
+      }
 
-    product = deductProductStock(product, variant.id, reqItem.quantity, {
-      allowOversell: command.allowOfflineOversell,
-    });
-    productCache.set(product.id, product);
+      product = deductProductStock(product, variant.id, reqItem.quantity, {
+        allowOversell: command.allowOfflineOversell,
+      });
+      productCache.set(product.id, product);
+    }
 
     const effectiveUnitPrice = hasVoucher
       ? variant.price
@@ -132,6 +153,25 @@ export async function executeCreatePosOrder(
     });
     orderItems.push(item);
     subtotal = addMoney(subtotal, item.lineTotal);
+    totalQty += reqItem.quantity;
+  }
+
+  let updatedBatch: PreorderBatch | null = null;
+  if (orderType === "preorder") {
+    if (!command.preorderBatchId || !deps.batchRepo) {
+      throw new ApplicationError(
+        "PREORDER_BATCH_NOT_FOUND",
+        "An active pre-order batch is required for pre-order POS sales"
+      );
+    }
+    const batch = await deps.batchRepo.findById(command.preorderBatchId);
+    if (!batch || batch.storeId !== command.storeId) {
+      throw new ApplicationError(
+        "PREORDER_BATCH_NOT_FOUND",
+        `Pre-order batch "${command.preorderBatchId}" not found`
+      );
+    }
+    updatedBatch = reserveBatchQuota(batch, totalQty, soldAt);
   }
 
   let appliedPromotionId: string | null = null;
@@ -157,26 +197,36 @@ export async function executeCreatePosOrder(
     Math.max(0, subtotal.amount - discountAmount.amount)
   );
 
-  let amountTenderedMoney = createMoney(totalAmount.amount);
+  const dpAmountDue =
+    orderType === "preorder" && paymentPlan === "dp" && updatedBatch
+      ? calculateBatchDpAmount(updatedBatch, totalAmount)
+      : createMoney(0);
+
+  const amountDueNow =
+    orderType === "preorder" && paymentPlan === "dp"
+      ? dpAmountDue
+      : totalAmount;
+
+  let amountTenderedMoney = createMoney(amountDueNow.amount);
   let changeAmountMoney = createMoney(0);
 
   if (command.paymentMethod === "cash") {
-    const tendered = command.amountTendered ?? totalAmount.amount;
-    if (!Number.isInteger(tendered) || tendered < totalAmount.amount) {
+    const tendered = command.amountTendered ?? amountDueNow.amount;
+    if (!Number.isInteger(tendered) || tendered < amountDueNow.amount) {
       throw new OrderDomainError(
         "INSUFFICIENT_PAYMENT_TENDERED",
-        `Cash tendered (${tendered}) is less than order total (${totalAmount.amount})`
+        `Cash tendered (${tendered}) is less than amount due (${amountDueNow.amount})`
       );
     }
     amountTenderedMoney = createMoney(tendered);
-    changeAmountMoney = createMoney(tendered - totalAmount.amount);
+    changeAmountMoney = createMoney(tendered - amountDueNow.amount);
   }
 
   const payment = createOrderPayment({
     id: command.paymentId,
-    stage: "full",
+    stage: paymentPlan === "dp" ? "dp" : "full",
     method: command.paymentMethod,
-    amount: totalAmount,
+    amount: amountDueNow,
     amountTendered: amountTenderedMoney,
     changeAmount: changeAmountMoney,
     proofUrl: null,
@@ -187,6 +237,15 @@ export async function executeCreatePosOrder(
     createdAt: soldAt,
   });
 
+  const fulfillmentType: FulfillmentType =
+    orderType === "preorder" ? "undecided" : "in_person";
+  const initialStatus: OrderStatus =
+    orderType === "preorder"
+      ? paymentPlan === "dp"
+        ? "dp_paid"
+        : "in_production"
+      : "completed";
+
   const order = createOrder({
     id: command.orderId,
     storeId: command.storeId,
@@ -194,18 +253,24 @@ export async function executeCreatePosOrder(
     orderNumber: command.orderNumber,
     orderToken: command.orderToken,
     clientOrderId: command.clientOrderId,
-    orderType: "ready_stock",
+    orderType,
+    fulfillmentType,
+    preorderBatchId: updatedBatch?.id ?? null,
     items: orderItems,
     payments: [payment],
     discountAmount,
     shippingFee: createMoney(0),
-    paymentPlan: "full",
-    status: "completed",
+    paymentPlan,
+    dpAmountDue,
+    status: initialStatus,
   });
 
   const updatedProducts = Array.from(productCache.values());
   for (const product of updatedProducts) {
     await deps.productRepo.save(product);
+  }
+  if (updatedBatch && deps.batchRepo) {
+    await deps.batchRepo.save(updatedBatch);
   }
   await deps.orderRepo.save(order);
 
@@ -213,6 +278,7 @@ export async function executeCreatePosOrder(
     order,
     payment,
     updatedProducts,
+    updatedBatch,
     appliedPromotionId,
     stockWarnings,
   };

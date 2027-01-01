@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CheckCircle2, CloudOff, Printer, RotateCcw } from "lucide-react";
+import { CheckCircle2, CloudOff, Copy, Printer, RotateCcw } from "lucide-react";
 import {
   Badge,
   Button,
@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@niwa/ui/primitives";
+import { useToast } from "@niwa/ui/hooks";
 import type { PaymentMethod } from "@niwa/toko-validators";
 import { formatDateTime, formatIdr } from "@/lib/format";
 import type { PosReceiptData } from "@/lib/pos-offline";
@@ -97,6 +98,18 @@ export function PosReceiptPaper({ receipt }: { receipt: PosReceiptData }) {
           <span>TOTAL</span>
           <span>{formatIdr(receipt.totalAmount)}</span>
         </div>
+        {receipt.orderType === "preorder" && receipt.paymentPlan === "dp" && (
+          <>
+            <div className="flex justify-between text-[11px] font-semibold">
+              <span>DP Paid Now</span>
+              <span>{formatIdr(receipt.amountPaidNow ?? receipt.totalAmount)}</span>
+            </div>
+            <div className="flex justify-between text-[11px] text-neutral-700">
+              <span>Remaining Due</span>
+              <span>{formatIdr(receipt.remainingDue ?? 0)}</span>
+            </div>
+          </>
+        )}
       </div>
 
       <div className="my-3 border-t border-dashed border-neutral-400" />
@@ -134,7 +147,9 @@ export function PosReceiptPaper({ receipt }: { receipt: PosReceiptData }) {
       <div className="my-3 border-t border-dashed border-neutral-400" />
 
       <div className="text-center text-[11px] text-neutral-600">
-        Thank you for your purchase!
+        {receipt.orderType === "preorder"
+          ? "Pre-order recorded! Use your tracking link to choose Self-Pickup or Shipping when ready."
+          : "Thank you for your purchase!"}
       </div>
     </div>
   );
@@ -151,6 +166,7 @@ export function PosReceiptDialog({
   onOpenChange: (open: boolean) => void;
   onNewSale?: () => void;
 }) {
+  const { toast } = useToast();
   if (!receipt) return null;
 
   return (
@@ -158,7 +174,11 @@ export function PosReceiptDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <DialogTitle className="font-serif">Sale Complete</DialogTitle>
+            <DialogTitle className="font-serif">
+              {receipt.orderType === "preorder"
+                ? "Pre-order Recorded"
+                : "Sale Complete"}
+            </DialogTitle>
             {receipt.synced ? (
               <Badge variant="outline" className="gap-1 text-xs">
                 <CheckCircle2 className="h-3 w-3 text-success" />
@@ -172,15 +192,38 @@ export function PosReceiptDialog({
             )}
           </div>
           <DialogDescription>
-            {receipt.synced
-              ? "Order recorded and stock updated."
-              : "Saved locally on this device. Will sync automatically when back online."}
+            {receipt.orderType === "preorder"
+              ? "Share the tracking link with the buyer so they can choose Self-Pickup or Shipping once ready."
+              : receipt.synced
+                ? "Order recorded and stock updated."
+                : "Saved locally on this device. Will sync automatically when back online."}
           </DialogDescription>
         </DialogHeader>
 
         <div className="max-h-[60vh] overflow-y-auto py-2">
           <PosReceiptPaper receipt={receipt} />
         </div>
+
+        {receipt.orderType === "preorder" && receipt.trackingUrl && (
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-border bg-surface-muted p-2.5 text-xs">
+            <span className="truncate font-mono text-[11px] text-muted-foreground">
+              {receipt.trackingUrl}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 shrink-0 text-xs"
+              onClick={() => {
+                navigator.clipboard?.writeText(receipt.trackingUrl!);
+                toast({ title: "Tracking link copied" });
+              }}
+            >
+              <Copy className="mr-1 h-3 w-3" />
+              Copy Link
+            </Button>
+          </div>
+        )}
 
         <DialogFooter className="flex-row justify-between gap-2 sm:justify-end">
           <Button

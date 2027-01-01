@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  completePickupOrder,
   createOrder,
   createOrderItem,
+  createOrderPayment,
+  getRemainingAmountDue,
   OrderDomainError,
+  selectOrderFulfillment,
   submitPaymentProof,
   transitionOrderStatus,
+  updateOrderShippingFee,
   verifyOrderPayment,
 } from "../domain/orders/index.ts";
 import { createMoney } from "../domain/shared/index.ts";
@@ -157,5 +162,115 @@ describe("Order Aggregate", () => {
     assert.equal(shipped.order.status, "ready_to_ship");
     assert.equal(shipped.order.trackingNumber, "JNE-123456");
     assert.equal(shipped.order.courier, "JNE REG");
+  });
+
+  it("supports pre-order fulfillment selection, deferred shipping fee, and remaining balance settlement", () => {
+    const item = createOrderItem({
+      id: "oi-4",
+      productId: "prod-po",
+      productNameSnapshot: "Pre-order Mug",
+      unitPriceSnapshot: createMoney(150_000),
+      costPriceSnapshot: createMoney(80_000),
+      quantity: 1,
+    });
+
+    const paidFull = createOrderPayment({
+      id: "pay-pos-full",
+      stage: "full",
+      method: "cash",
+      amount: createMoney(150_000),
+      status: "verified",
+      verifiedBy: "admin-1",
+      verifiedAt: "2027-01-01T10:00:00.000Z",
+      createdAt: "2027-01-01T10:00:00.000Z",
+    });
+
+    let order = createOrder({
+      id: "ord-4",
+      storeId: "store-1",
+      customerId: "cust-1",
+      orderNumber: "TK-004",
+      orderToken: "tok-4",
+      orderType: "preorder",
+      fulfillmentType: "undecided",
+      preorderBatchId: "batch-1",
+      items: [item],
+      payments: [paidFull],
+      paymentPlan: "full",
+      status: "in_production",
+    });
+
+    assert.equal(getRemainingAmountDue(order).amount, 0);
+
+    // Buyer chooses shipping when ready
+    order = selectOrderFulfillment(order, { fulfillmentType: "shipping" });
+    assert.equal(order.fulfillmentType, "shipping");
+
+    // Seller adds shipping fee later
+    order = updateOrderShippingFee(order, createMoney(25_000));
+    assert.equal(order.shippingFee.amount, 25_000);
+    assert.equal(order.totalAmount.amount, 175_000);
+    assert.equal(getRemainingAmountDue(order).amount, 25_000);
+
+    // Buyer can submit settlement proof for the deferred shipping fee
+    const shipPay = submitPaymentProof(order, {
+      paymentId: "pay-ship",
+      stage: "settlement",
+      proofUrl: "https://example.com/ship.jpg",
+    });
+    assert.equal(shipPay.payment.amount.amount, 25_000);
+  });
+
+  it("supports lightweight pickup completion and blocks shipping fees on in_person POS orders", () => {
+    const item = createOrderItem({
+      id: "oi-5",
+      productId: "prod-1",
+      productNameSnapshot: "Latte",
+      unitPriceSnapshot: createMoney(28_000),
+      costPriceSnapshot: createMoney(12_000),
+      quantity: 1,
+    });
+
+    const posOrder = createOrder({
+      id: "ord-5",
+      storeId: "store-1",
+      customerId: "cust-1",
+      orderNumber: "TK-005",
+      orderToken: "tok-5",
+      orderType: "ready_stock",
+      fulfillmentType: "in_person",
+      items: [item],
+      status: "completed",
+    });
+
+    assert.throws(
+      () => updateOrderShippingFee(posOrder, createMoney(10_000)),
+      (err: unknown) =>
+        err instanceof OrderDomainError && err.code === "INVALID_FULFILLMENT"
+    );
+
+    let poOrder = createOrder({
+      id: "ord-6",
+      storeId: "store-1",
+      customerId: "cust-1",
+      orderNumber: "TK-006",
+      orderToken: "tok-6",
+      orderType: "preorder",
+      fulfillmentType: "undecided",
+      preorderBatchId: "batch-1",
+      items: [item],
+      status: "ready_to_ship",
+    });
+
+    poOrder = selectOrderFulfillment(poOrder, {
+      fulfillmentType: "pickup",
+      pickupNote: "Saturday 3pm",
+    });
+    assert.equal(poOrder.fulfillmentType, "pickup");
+    assert.equal(poOrder.pickupNote, "Saturday 3pm");
+
+    poOrder = completePickupOrder(poOrder, "Picked up by buyer");
+    assert.equal(poOrder.status, "completed");
+    assert.equal(poOrder.pickupNote, "Picked up by buyer");
   });
 });

@@ -139,4 +139,97 @@ describe("Shipping Domain & Application Use Cases", () => {
         err instanceof ShippingDomainError && err.code === "SHIPMENT_IMMUTABLE"
     );
   });
+
+  it("blocks creating shipments for in_person POS orders and undecided pre-orders", async () => {
+    const item = createOrderItem({
+      id: "oi-1",
+      productId: "prod-1",
+      productNameSnapshot: "Latte",
+      unitPriceSnapshot: createMoney(25_000),
+      costPriceSnapshot: createMoney(10_000),
+      quantity: 1,
+    });
+
+    const orders = new Map<string, Order>([
+      [
+        "ord-pos",
+        createOrder({
+          id: "ord-pos",
+          storeId: "store-1",
+          customerId: "cust-1",
+          orderNumber: "TK-POS",
+          orderToken: "tok-pos",
+          orderType: "ready_stock",
+          fulfillmentType: "in_person",
+          items: [item],
+          status: "completed",
+        }),
+      ],
+      [
+        "ord-po",
+        createOrder({
+          id: "ord-po",
+          storeId: "store-1",
+          customerId: "cust-1",
+          orderNumber: "TK-PO",
+          orderToken: "tok-po",
+          orderType: "preorder",
+          fulfillmentType: "undecided",
+          preorderBatchId: "batch-1",
+          items: [item],
+          status: "in_production",
+        }),
+      ],
+    ]);
+
+    const orderRepo: OrderRepository = {
+      async findById(id) {
+        return orders.get(id) ?? null;
+      },
+      async save(o) {
+        orders.set(o.id, o);
+      },
+    };
+    const shipmentRepo: ShipmentRepository = {
+      async findById() {
+        return null;
+      },
+      async listByOrderId() {
+        return [];
+      },
+      async save() {},
+    };
+
+    await assert.rejects(
+      () =>
+        executeCreateShipment(
+          { orderRepo, shipmentRepo },
+          {
+            id: "shp-pos",
+            storeId: "store-1",
+            orderId: "ord-pos",
+            method: "courier",
+            courier: "JNE",
+          }
+        ),
+      (err: unknown) =>
+        err instanceof ShippingDomainError && err.code === "INVALID_SHIPMENT"
+    );
+
+    await assert.rejects(
+      () =>
+        executeCreateShipment(
+          { orderRepo, shipmentRepo },
+          {
+            id: "shp-po",
+            storeId: "store-1",
+            orderId: "ord-po",
+            method: "courier",
+            courier: "JNE",
+          }
+        ),
+      (err: unknown) =>
+        err instanceof ShippingDomainError && err.code === "INVALID_SHIPMENT"
+    );
+  });
 });

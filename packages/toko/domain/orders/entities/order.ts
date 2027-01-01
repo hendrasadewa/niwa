@@ -8,6 +8,7 @@ import {
 } from "./order-payment.ts";
 
 export type OrderType = "ready_stock" | "preorder";
+export type FulfillmentType = "in_person" | "undecided" | "pickup" | "shipping";
 export type PaymentPlan = "full" | "dp";
 export type OrderStatus =
   | "pending_payment"
@@ -26,6 +27,8 @@ export interface Order {
   readonly orderToken: string;
   readonly clientOrderId: string | null;
   readonly orderType: OrderType;
+  readonly fulfillmentType: FulfillmentType;
+  readonly pickupNote: string | null;
   readonly preorderBatchId: string | null;
   readonly items: readonly OrderItem[];
   readonly payments: readonly OrderPayment[];
@@ -48,6 +51,8 @@ export interface CreateOrderInput {
   orderToken: string;
   clientOrderId?: string | null;
   orderType: OrderType;
+  fulfillmentType?: FulfillmentType;
+  pickupNote?: string | null;
   preorderBatchId?: string | null;
   items: readonly OrderItem[];
   payments?: readonly OrderPayment[];
@@ -97,6 +102,8 @@ export function createOrder(input: CreateOrderInput): Order {
     orderToken: input.orderToken,
     clientOrderId: input.clientOrderId?.trim() || null,
     orderType: input.orderType,
+    fulfillmentType: input.fulfillmentType ?? "shipping",
+    pickupNote: input.pickupNote?.trim() || null,
     preorderBatchId: input.preorderBatchId ?? null,
     items: Object.freeze([...input.items]),
     payments: Object.freeze([...(input.payments ?? [])]),
@@ -112,15 +119,29 @@ export function createOrder(input: CreateOrderInput): Order {
   });
 }
 
+export function getVerifiedPaidAmount(order: Order): Money {
+  return order.payments
+    .filter((p) => p.status === "verified")
+    .reduce((sum, p) => addMoney(sum, p.amount), createMoney(0));
+}
+
+export function getRemainingAmountDue(order: Order): Money {
+  const verifiedPaid = getVerifiedPaidAmount(order);
+  return createMoney(Math.max(0, order.totalAmount.amount - verifiedPaid.amount));
+}
+
 export function getExpectedPaymentAmount(
   order: Order,
   stage: PaymentStage
 ): Money {
   if (stage === "dp") return order.dpAmountDue;
   if (stage === "settlement") {
-    return createMoney(
-      Math.max(0, order.totalAmount.amount - order.dpAmountDue.amount)
-    );
+    const verifiedPaid = getVerifiedPaidAmount(order).amount;
+    const paidOrDp =
+      order.paymentPlan === "dp"
+        ? Math.max(verifiedPaid, order.dpAmountDue.amount)
+        : verifiedPaid;
+    return createMoney(Math.max(0, order.totalAmount.amount - paidOrDp));
   }
   return order.totalAmount;
 }
@@ -141,11 +162,23 @@ export function submitPaymentProof(
       "Payments cannot be submitted for completed or cancelled orders"
     );
   }
-  if (order.paymentPlan === "full" && input.stage !== "full") {
-    throw new OrderDomainError(
-      "INVALID_PAYMENT_STAGE",
-      "This order uses full payment upfront"
+  if (order.paymentPlan === "full") {
+    const hasVerifiedFull = order.payments.some(
+      (p) => p.stage === "full" && p.status === "verified"
     );
+    const remainingDue = getRemainingAmountDue(order).amount;
+    if (input.stage === "dp") {
+      throw new OrderDomainError(
+        "INVALID_PAYMENT_STAGE",
+        "This order uses full payment upfront"
+      );
+    }
+    if (input.stage === "settlement" && !(hasVerifiedFull && remainingDue > 0)) {
+      throw new OrderDomainError(
+        "INVALID_PAYMENT_STAGE",
+        "This order uses full payment upfront"
+      );
+    }
   }
   if (order.paymentPlan === "dp" && input.stage === "full") {
     throw new OrderDomainError(
@@ -291,4 +324,84 @@ export function transitionOrderStatus(
     order: updated,
     shouldRestoreInventory,
   };
+}
+
+export function selectOrderFulfillment(
+  order: Order,
+  input: {
+    fulfillmentType: "pickup" | "shipping";
+    pickupNote?: string | null;
+  }
+): Order {
+  if (order.status === "cancelled" || order.status === "completed") {
+    throw new OrderDomainError(
+      "INVALID_FULFILLMENT",
+      "Cannot change fulfillment method on a completed or cancelled order"
+    );
+  }
+  if (order.orderType !== "preorder" || order.fulfillmentType === "in_person") {
+    throw new OrderDomainError(
+      "INVALID_FULFILLMENT",
+      "Fulfillment choice is only available for pre-orders"
+    );
+  }
+  return Object.freeze({
+    ...order,
+    fulfillmentType: input.fulfillmentType,
+    pickupNote:
+      input.fulfillmentType === "pickup"
+        ? input.pickupNote?.trim() || null
+        : null,
+  });
+}
+
+export function updateOrderShippingFee(order: Order, shippingFee: Money): Order {
+  if (order.status === "cancelled" || order.status === "completed") {
+    throw new OrderDomainError(
+      "INVALID_FULFILLMENT",
+      "Cannot update shipping fee on a completed or cancelled order"
+    );
+  }
+  if (order.fulfillmentType === "in_person") {
+    throw new OrderDomainError(
+      "INVALID_FULFILLMENT",
+      "In-person orders do not support shipping fees"
+    );
+  }
+  const totalAmount = createMoney(
+    Math.max(
+      0,
+      order.subtotal.amount - order.discountAmount.amount + shippingFee.amount
+    )
+  );
+  return Object.freeze({
+    ...order,
+    shippingFee,
+    totalAmount,
+  });
+}
+
+export function completePickupOrder(
+  order: Order,
+  pickupNote?: string | null
+): Order {
+  if (order.status === "cancelled") {
+    throw new OrderDomainError(
+      "INVALID_ORDER_TRANSITION",
+      "Cannot complete pickup for a cancelled order",
+      { fromStatus: order.status, toStatus: "completed" }
+    );
+  }
+  if (order.fulfillmentType !== "pickup") {
+    throw new OrderDomainError(
+      "INVALID_FULFILLMENT",
+      "Order is not configured for self-pickup"
+    );
+  }
+  return Object.freeze({
+    ...order,
+    status: "completed",
+    pickupNote:
+      pickupNote !== undefined ? pickupNote?.trim() || null : order.pickupNote,
+  });
 }

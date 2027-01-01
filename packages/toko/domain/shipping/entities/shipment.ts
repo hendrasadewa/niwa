@@ -44,7 +44,8 @@ export function createShipment(input: CreateShipmentInput): Shipment {
   const id = input.id.trim();
   const orderId = input.orderId.trim();
   const storeId = input.storeId.trim();
-  const courier = input.courier.trim();
+  const courier =
+    input.courier.trim() || (input.method === "pickup" ? "Self Pickup" : "");
 
   if (!id || !orderId || !storeId) {
     throw new ShippingDomainError(

@@ -279,6 +279,8 @@ export const orders = sqliteTable(
     order_token: text("order_token").notNull(),
     client_order_id: text("client_order_id"),
     order_type: text("order_type").notNull(), // 'ready_stock' | 'preorder'
+    fulfillment_type: text("fulfillment_type").notNull().default("shipping"), // 'in_person' | 'undecided' | 'pickup' | 'shipping'
+    pickup_note: text("pickup_note"),
     preorder_batch_id: text("preorder_batch_id").references(
       () => preorderBatches.id,
       { onDelete: "set null" }

@@ -2,7 +2,16 @@
 
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ExternalLink, Plus, Truck, X } from "lucide-react";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  PackageCheck,
+  Plus,
+  Store,
+  Truck,
+  X,
+} from "lucide-react";
 import { EmptyState, PageHeader, Skeleton, Switch } from "@niwa/ui/components";
 import {
   Badge,
@@ -28,10 +37,13 @@ import {
 } from "@niwa/ui/primitives";
 import { useToast } from "@niwa/ui/hooks";
 import type {
+  FulfillmentType,
   OrderDto,
   OrderPaymentDto,
   OrderShipmentDto,
   OrderStatus,
+  PaymentPlan,
+  PreorderBatchDto,
   ProductDto,
   ShipmentMethod,
   ShipmentStatus,
@@ -51,6 +63,9 @@ export default function AdminOrdersPage() {
   } | null>(null);
   const [rejectionReason, setRejectionReason] = React.useState("");
   const [manualOpen, setManualOpen] = React.useState(false);
+  const [orderTab, setOrderTab] = React.useState<
+    "all" | "needs_fulfillment" | "preorders" | "in_person"
+  >("all");
 
   // Offline/WhatsApp manual order form
   const [custName, setCustName] = React.useState("");
@@ -60,6 +75,11 @@ export default function AdminOrdersPage() {
   );
   const [selectedProdId, setSelectedProdId] = React.useState("");
   const [selectedVariantId, setSelectedVariantId] = React.useState("");
+  const [selectedBatchId, setSelectedBatchId] = React.useState("");
+  const [manualPaymentPlan, setManualPaymentPlan] =
+    React.useState<PaymentPlan>("full");
+  const [manualFulfillment, setManualFulfillment] =
+    React.useState<FulfillmentType>("shipping");
   const [qty, setQty] = React.useState("1");
   const [markAsPaid, setMarkAsPaid] = React.useState(true);
 
@@ -78,6 +98,15 @@ export default function AdminOrdersPage() {
     queryFn: () =>
       apiClient.get<{ products: ProductDto[] }>(
         `/api/v1/admin/stores/${activeStore!.id}/products`
+      ),
+  });
+
+  const { data: batchesData } = useQuery({
+    queryKey: ["toko", "admin-preorders", activeStore?.id],
+    enabled: Boolean(activeStore?.id),
+    queryFn: () =>
+      apiClient.get<{ batches: PreorderBatchDto[] }>(
+        `/api/v1/admin/stores/${activeStore!.id}/preorders`
       ),
   });
 
@@ -212,15 +241,66 @@ export default function AdminOrdersPage() {
       }),
   });
 
+  const updateShippingFeeMutation = useMutation({
+    mutationFn: (vars: { orderId: string; shipping_fee: number }) =>
+      apiClient.patch(
+        `/api/v1/admin/stores/${activeStore!.id}/orders/${vars.orderId}/shipping-fee`,
+        { shipping_fee: vars.shipping_fee }
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["toko", "admin-orders", activeStore?.id],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["toko", "sales-report", activeStore?.id],
+      });
+      toast({ title: "Shipping fee updated" });
+    },
+    onError: (err) =>
+      toast({
+        title: "Failed to update shipping fee",
+        description: formatApiErrorMessage(err),
+        variant: "destructive",
+      }),
+  });
+
+  const completePickupMutation = useMutation({
+    mutationFn: (vars: { orderId: string; pickup_note?: string }) =>
+      apiClient.post(
+        `/api/v1/admin/stores/${activeStore!.id}/orders/${vars.orderId}/pickup-complete`,
+        { pickup_note: vars.pickup_note ?? "" }
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["toko", "admin-orders", activeStore?.id],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["toko", "sales-report", activeStore?.id],
+      });
+      toast({ title: "Marked as picked up" });
+    },
+    onError: (err) =>
+      toast({
+        title: "Failed to complete pickup",
+        description: formatApiErrorMessage(err),
+        variant: "destructive",
+      }),
+  });
+
   const manualOrderMutation = useMutation({
     mutationFn: () => {
       const prod = (productsData?.products ?? []).find(
         (p) => p.id === selectedProdId
       );
+      const isPreorder = prod?.type === "preorder";
       return apiClient.post(`/api/v1/admin/stores/${activeStore!.id}/orders`, {
         customer: { name: custName, phone: custPhone },
         channel,
         order_type: prod?.type ?? "ready_stock",
+        fulfillment_type: isPreorder ? "undecided" : manualFulfillment,
+        ...(isPreorder && selectedBatchId
+          ? { preorder_batch_id: selectedBatchId }
+          : {}),
         items: [
           {
             product_id: selectedProdId,
@@ -228,7 +308,7 @@ export default function AdminOrdersPage() {
             quantity: Number(qty) || 1,
           },
         ],
-        payment_plan: "full",
+        payment_plan: isPreorder ? manualPaymentPlan : "full",
         mark_as_paid: markAsPaid,
       });
     },
@@ -242,6 +322,8 @@ export default function AdminOrdersPage() {
       setManualOpen(false);
       setCustName("");
       setCustPhone("");
+      setSelectedBatchId("");
+      setManualPaymentPlan("full");
       toast({ title: "Offline/WhatsApp order logged" });
     },
     onError: (err) =>
@@ -253,6 +335,46 @@ export default function AdminOrdersPage() {
   });
 
   const orders = data?.orders ?? [];
+
+  const tabCounts = React.useMemo(() => {
+    let needsFulfillment = 0;
+    let preorders = 0;
+    let inPerson = 0;
+    for (const o of orders) {
+      if (o.fulfillment_type === "in_person") {
+        inPerson += 1;
+      } else if (o.status !== "completed" && o.status !== "cancelled") {
+        needsFulfillment += 1;
+      }
+      if (o.order_type === "preorder") {
+        preorders += 1;
+      }
+    }
+    return {
+      all: orders.length,
+      needs_fulfillment: needsFulfillment,
+      preorders,
+      in_person: inPerson,
+    };
+  }, [orders]);
+
+  const filteredOrders = React.useMemo(() => {
+    switch (orderTab) {
+      case "needs_fulfillment":
+        return orders.filter(
+          (o) =>
+            o.fulfillment_type !== "in_person" &&
+            o.status !== "completed" &&
+            o.status !== "cancelled"
+        );
+      case "preorders":
+        return orders.filter((o) => o.order_type === "preorder");
+      case "in_person":
+        return orders.filter((o) => o.fulfillment_type === "in_person");
+      default:
+        return orders;
+    }
+  }, [orders, orderTab]);
 
   return (
     <div className="space-y-6">
@@ -267,17 +389,59 @@ export default function AdminOrdersPage() {
         }
       />
 
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            { key: "all", label: "All", count: tabCounts.all },
+            {
+              key: "needs_fulfillment",
+              label: "Needs Fulfillment",
+              count: tabCounts.needs_fulfillment,
+            },
+            {
+              key: "preorders",
+              label: "Pre-orders",
+              count: tabCounts.preorders,
+            },
+            {
+              key: "in_person",
+              label: "POS / In-Person",
+              count: tabCounts.in_person,
+            },
+          ] as const
+        ).map((tab) => (
+          <Button
+            key={tab.key}
+            type="button"
+            size="sm"
+            variant={orderTab === tab.key ? "default" : "outline"}
+            className="h-8 rounded-full px-3.5 text-xs"
+            onClick={() => setOrderTab(tab.key)}
+          >
+            {tab.label}
+            <span className="ml-1.5 opacity-75">({tab.count})</span>
+          </Button>
+        ))}
+      </div>
+
       {isLoading ? (
         <Skeleton className="h-64 rounded-[var(--radius-xl)]" />
-      ) : orders.length === 0 ? (
+      ) : filteredOrders.length === 0 ? (
         <EmptyState
-          title="No orders yet"
-          description="Guest orders from your storefront and manually logged WhatsApp/offline orders will appear here."
+          title={orders.length === 0 ? "No orders yet" : "No matching orders"}
+          description={
+            orders.length === 0
+              ? "Guest orders from your storefront and manually logged WhatsApp/offline orders will appear here."
+              : "Try switching to another filter tab to view other orders."
+          }
         />
       ) : (
         <div className="space-y-4">
-          {orders.map((ord) => {
+          {filteredOrders.map((ord) => {
             const statusMeta = ORDER_STATUS_META[ord.status];
+            const trackingUrl = activeStore
+              ? `${typeof window !== "undefined" ? window.location.origin : "https://toko.hendrasadewa.com"}/store/${activeStore.slug}/orders/${ord.order_token}`
+              : null;
             return (
               <Card
                 key={ord.id}
@@ -302,6 +466,15 @@ export default function AdminOrdersPage() {
                           {ord.order_type === "preorder"
                             ? "Pre-order"
                             : "Ready Stock"}
+                        </Badge>
+                        <Badge variant="outline" className="text-[11px]">
+                          {ord.fulfillment_type === "in_person"
+                            ? "In-Person"
+                            : ord.fulfillment_type === "undecided"
+                              ? "Fulfillment Pending"
+                              : ord.fulfillment_type === "pickup"
+                                ? "Self-Pickup"
+                                : "Shipping"}
                         </Badge>
                       </div>
                       <CardDescription className="mt-1">
@@ -382,15 +555,26 @@ export default function AdminOrdersPage() {
                         </div>
                       ))}
                     </div>
+                    {ord.shipping_fee > 0 && (
+                      <div className="mt-1.5 flex items-center justify-between text-xs text-muted-foreground">
+                        <span>Shipping Fee</span>
+                        <span>{formatIdr(ord.shipping_fee)}</span>
+                      </div>
+                    )}
                     <div className="mt-2 flex items-center justify-between border-t border-border pt-2 text-sm font-semibold">
                       <span>
                         Total ({ord.payment_plan === "dp" ? "DP Plan" : "Full"})
                       </span>
                       <span>{formatIdr(ord.total_amount)}</span>
                     </div>
-                    {ord.payment_plan === "dp" && (
+                    {(ord.payment_plan === "dp" ||
+                      ord.remaining_amount_due > 0) && (
                       <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
-                        <span>DP: {formatIdr(ord.dp_amount_due)}</span>
+                        {ord.payment_plan === "dp" ? (
+                          <span>DP: {formatIdr(ord.dp_amount_due)}</span>
+                        ) : (
+                          <span>Remaining Balance</span>
+                        )}
                         <span>
                           Remaining Due: {formatIdr(ord.remaining_amount_due)}
                         </span>
@@ -488,24 +672,73 @@ export default function AdminOrdersPage() {
                     )}
                   </div>
 
-                  {ord.status !== "cancelled" && (
-                    <OrderShipmentHistoryPanel
-                      order={ord}
-                      isPending={
-                        createShipmentMutation.isPending ||
-                        updateShipmentMutation.isPending
-                      }
-                      onCreate={(payload) =>
-                        createShipmentMutation.mutate({
-                          orderId: ord.id,
-                          ...payload,
-                        })
-                      }
-                      onUpdateStatus={(shipmentId, status) =>
-                        updateShipmentMutation.mutate({ shipmentId, status })
-                      }
-                    />
-                  )}
+                  {ord.status !== "cancelled" &&
+                    (ord.fulfillment_type === "in_person" &&
+                    (ord.shipments?.length ?? 0) === 0 ? null : ord.fulfillment_type ===
+                      "undecided" ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-border bg-surface-muted/60 p-3 text-xs">
+                        <div className="space-y-0.5">
+                          <div className="font-semibold text-foreground">
+                            Awaiting Buyer Fulfillment Choice
+                          </div>
+                          <div className="text-muted-foreground">
+                            When this pre-order is ready, share the tracking
+                            link so the buyer can choose Self-Pickup or
+                            Shipping.
+                          </div>
+                        </div>
+                        {trackingUrl && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(trackingUrl);
+                              toast({ title: "Tracking link copied" });
+                            }}
+                          >
+                            <Copy className="mr-1.5 h-3.5 w-3.5" />
+                            Copy Tracking Link
+                          </Button>
+                        )}
+                      </div>
+                    ) : ord.fulfillment_type === "pickup" ? (
+                      <OrderPickupPanel
+                        order={ord}
+                        isPending={completePickupMutation.isPending}
+                        onComplete={(pickupNote) =>
+                          completePickupMutation.mutate({
+                            orderId: ord.id,
+                            pickup_note: pickupNote,
+                          })
+                        }
+                      />
+                    ) : (
+                      <OrderShipmentHistoryPanel
+                        order={ord}
+                        isPending={
+                          createShipmentMutation.isPending ||
+                          updateShipmentMutation.isPending ||
+                          updateShippingFeeMutation.isPending
+                        }
+                        onCreate={(payload) =>
+                          createShipmentMutation.mutate({
+                            orderId: ord.id,
+                            ...payload,
+                          })
+                        }
+                        onUpdateStatus={(shipmentId, status) =>
+                          updateShipmentMutation.mutate({ shipmentId, status })
+                        }
+                        onUpdateShippingFee={(shippingFee) =>
+                          updateShippingFeeMutation.mutate({
+                            orderId: ord.id,
+                            shipping_fee: shippingFee,
+                          })
+                        }
+                      />
+                    ))}
                 </CardContent>
               </Card>
             );
@@ -595,7 +828,18 @@ export default function AdminOrdersPage() {
                 <Label>Channel</Label>
                 <Select
                   value={channel}
-                  onValueChange={(v) => setChannel(v as "whatsapp" | "offline")}
+                  onValueChange={(v) => {
+                    const nextChannel = v as "whatsapp" | "offline";
+                    setChannel(nextChannel);
+                    const prod = (productsData?.products ?? []).find(
+                      (p) => p.id === selectedProdId
+                    );
+                    if (prod?.type !== "preorder") {
+                      setManualFulfillment(
+                        nextChannel === "offline" ? "in_person" : "shipping"
+                      );
+                    }
+                  }}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -629,6 +873,19 @@ export default function AdminOrdersPage() {
                     prod?.variants.find((v) => v.is_default) ??
                     prod?.variants[0];
                   setSelectedVariantId(defVar?.id ?? "");
+                  if (prod?.type === "preorder") {
+                    const matchingBatch = (batchesData?.batches ?? []).find(
+                      (b) => b.product_id === prod.id && b.status === "open"
+                    );
+                    setSelectedBatchId(matchingBatch?.id ?? "");
+                    setManualFulfillment("undecided");
+                  } else {
+                    setSelectedBatchId("");
+                    setManualPaymentPlan("full");
+                    setManualFulfillment(
+                      channel === "offline" ? "in_person" : "shipping"
+                    );
+                  }
                 }}
               >
                 <SelectTrigger>
@@ -670,6 +927,95 @@ export default function AdminOrdersPage() {
                 </div>
               );
             })()}
+            {(() => {
+              const prod = (productsData?.products ?? []).find(
+                (p) => p.id === selectedProdId
+              );
+              if (!prod) return null;
+              if (prod.type === "preorder") {
+                const matchingBatches = (batchesData?.batches ?? []).filter(
+                  (b) => b.product_id === prod.id && b.status === "open"
+                );
+                const activeBatch = matchingBatches.find(
+                  (b) => b.id === selectedBatchId
+                );
+                return (
+                  <div className="space-y-3 rounded-[var(--radius-md)] border border-border bg-surface-muted/60 p-3">
+                    <div className="space-y-1.5">
+                      <Label>Open Pre-order Batch</Label>
+                      <Select
+                        value={selectedBatchId}
+                        onValueChange={(v) => {
+                          setSelectedBatchId(v);
+                          const b = matchingBatches.find((x) => x.id === v);
+                          if (!b?.allow_dp) setManualPaymentPlan("full");
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Choose open batch" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {matchingBatches.map((b) => (
+                            <SelectItem key={b.id} value={b.id}>
+                              {b.batch_name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {activeBatch?.allow_dp && (
+                      <div className="space-y-1.5">
+                        <Label>Payment Plan</Label>
+                        <Select
+                          value={manualPaymentPlan}
+                          onValueChange={(v) =>
+                            setManualPaymentPlan(v as PaymentPlan)
+                          }
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="full">Full Payment</SelectItem>
+                            <SelectItem value="dp">
+                              Down Payment ({activeBatch.dp_percentage ?? 50}%)
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+                    <p className="text-[11px] text-muted-foreground">
+                      Fulfillment stays undecided until ready — the buyer will
+                      choose Self-Pickup or Shipping via the tracking link.
+                    </p>
+                  </div>
+                );
+              }
+              return (
+                <div className="space-y-1.5">
+                  <Label>Fulfillment</Label>
+                  <Select
+                    value={manualFulfillment}
+                    onValueChange={(v) =>
+                      setManualFulfillment(v as FulfillmentType)
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="in_person">
+                        In-Person / Counter (No Shipping)
+                      </SelectItem>
+                      <SelectItem value="pickup">Self-Pickup Later</SelectItem>
+                      <SelectItem value="shipping">
+                        Shipping (Courier / Instant)
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              );
+            })()}
             <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-border bg-surface-muted p-3">
               <div>
                 <div className="text-sm font-medium">Mark as Paid</div>
@@ -705,11 +1051,73 @@ export default function AdminOrdersPage() {
   );
 }
 
+function OrderPickupPanel({
+  order,
+  isPending,
+  onComplete,
+}: {
+  order: OrderDto;
+  isPending: boolean;
+  onComplete: (pickupNote: string) => void;
+}) {
+  const [note, setNote] = React.useState(order.pickup_note ?? "");
+
+  return (
+    <div className="space-y-3 rounded-[var(--radius-md)] border border-border bg-surface-muted/60 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <Store className="h-3.5 w-3.5" />
+          Self-Pickup
+        </div>
+        {order.status === "completed" && (
+          <Badge variant="outline" className="text-[11px]">
+            Picked Up
+          </Badge>
+        )}
+      </div>
+
+      {order.pickup_note && (
+        <div className="text-xs text-foreground">
+          <span className="text-muted-foreground">Pickup note: </span>
+          {order.pickup_note}
+        </div>
+      )}
+
+      {order.status !== "completed" && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onComplete(note.trim());
+          }}
+        >
+          <div className="min-w-[180px] flex-1 space-y-1">
+            <Label className="text-[11px] text-muted-foreground">
+              Pickup Note (optional)
+            </Label>
+            <Input
+              className="h-8 bg-surface text-xs"
+              placeholder="e.g. Picked up at booth / by buyer"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
+          <Button type="submit" size="sm" className="h-8" disabled={isPending}>
+            <PackageCheck className="mr-1.5 h-3.5 w-3.5" />
+            Mark Picked Up
+          </Button>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function OrderShipmentHistoryPanel({
   order,
   isPending,
   onCreate,
   onUpdateStatus,
+  onUpdateShippingFee,
 }: {
   order: OrderDto;
   isPending: boolean;
@@ -720,11 +1128,19 @@ function OrderShipmentHistoryPanel({
     notes: string | null;
   }) => void;
   onUpdateStatus: (shipmentId: string, status: ShipmentStatus) => void;
+  onUpdateShippingFee: (shippingFee: number) => void;
 }) {
   const [method, setMethod] = React.useState<ShipmentMethod>("courier");
   const [courier, setCourier] = React.useState("");
   const [trackingNumber, setTrackingNumber] = React.useState("");
   const [notes, setNotes] = React.useState("");
+  const [shippingFeeInput, setShippingFeeInput] = React.useState(
+    String(order.shipping_fee ?? 0)
+  );
+
+  React.useEffect(() => {
+    setShippingFeeInput(String(order.shipping_fee ?? 0));
+  }, [order.shipping_fee]);
 
   const shipments: OrderShipmentDto[] = order.shipments ?? [];
   const hasActive = shipments.some(
@@ -735,12 +1151,49 @@ function OrderShipmentHistoryPanel({
 
   return (
     <div className="space-y-3 rounded-[var(--radius-md)] border border-border bg-surface-muted/60 p-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           <Truck className="h-3.5 w-3.5" />
           Shipment History ({shipments.length})
         </div>
+        {order.status !== "completed" && (
+          <form
+            className="flex items-center gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const parsed = Math.max(0, Math.round(Number(shippingFeeInput) || 0));
+              onUpdateShippingFee(parsed);
+            }}
+          >
+            <Label className="text-[11px] text-muted-foreground">
+              Shipping Fee (Rp)
+            </Label>
+            <Input
+              type="number"
+              min={0}
+              className="h-7 w-24 bg-surface font-mono text-xs"
+              value={shippingFeeInput}
+              onChange={(e) => setShippingFeeInput(e.target.value)}
+            />
+            <Button
+              type="submit"
+              size="sm"
+              variant="outline"
+              className="h-7 px-2 text-xs"
+              disabled={isPending}
+            >
+              Save
+            </Button>
+          </form>
+        )}
       </div>
+
+      {order.customer_address && (
+        <div className="text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">Delivery Address: </span>
+          {order.customer_address}
+        </div>
+      )}
 
       {shipments.length > 0 && (
         <div className="space-y-2">

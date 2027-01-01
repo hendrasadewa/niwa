@@ -1,5 +1,17 @@
-import { transitionOrderStatus } from "@niwa/toko/domain/orders";
-import type { OrderDto, OrderStatus } from "@niwa/toko-validators";
+import {
+  completePickupOrder,
+  selectOrderFulfillment,
+  transitionOrderStatus,
+  updateOrderShippingFee,
+} from "@niwa/toko/domain/orders";
+import { createMoney } from "@niwa/toko/domain/shared";
+import type {
+  CompletePickupInput,
+  OrderDto,
+  OrderStatus,
+  SelectFulfillmentInput,
+  UpdateShippingFeeInput,
+} from "@niwa/toko-validators";
 import { toDomainOrder } from "../../adapters/order-repository";
 import { TokoErrors } from "../../errors";
 import { mapTokoDomainError } from "../../errors/map-domain-error";
@@ -77,6 +89,111 @@ export function createOrderFulfillmentMethods(deps: {
                 quantity: totalQty,
               }
             : null,
+      });
+
+      return toOrderDto(updated, { includeCostPrice: true });
+    },
+
+    async selectBuyerFulfillment(
+      storeSlug: string,
+      orderToken: string,
+      input: SelectFulfillmentInput
+    ): Promise<OrderDto> {
+      const store = await storeService.getBySlug(storeSlug);
+      const hydrated = await orderRepo.findByStoreAndToken(
+        store.id,
+        orderToken
+      );
+      if (!hydrated) {
+        throw TokoErrors.orderNotFound();
+      }
+
+      let nextOrder;
+      try {
+        const domainOrder = toDomainOrder(hydrated);
+        nextOrder = selectOrderFulfillment(domainOrder, {
+          fulfillmentType: input.fulfillment_type,
+          pickupNote: input.pickup_note || null,
+        });
+      } catch (err) {
+        mapTokoDomainError(err);
+      }
+
+      const updated = await orderRepo.updateOrderFulfillmentAtomic({
+        orderId: hydrated.order.id,
+        customerId: hydrated.order.customer_id,
+        fulfillmentType: nextOrder.fulfillmentType,
+        pickupNote: nextOrder.pickupNote,
+        shippingAddress:
+          input.fulfillment_type === "shipping"
+            ? input.shipping_address || null
+            : null,
+        updatedAt: new Date().toISOString(),
+      });
+
+      return toOrderDto(updated, { includeCostPrice: false });
+    },
+
+    async updateOrderShippingFee(
+      storeId: string,
+      orderId: string,
+      user: AuthUser,
+      input: UpdateShippingFeeInput
+    ): Promise<OrderDto> {
+      await storeService.assertStoreOwner(storeId, user);
+      const hydrated = await orderRepo.findById(orderId);
+      if (!hydrated || hydrated.order.store_id !== storeId) {
+        throw TokoErrors.orderNotFound();
+      }
+
+      let nextOrder;
+      try {
+        const domainOrder = toDomainOrder(hydrated);
+        nextOrder = updateOrderShippingFee(
+          domainOrder,
+          createMoney(input.shipping_fee)
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
+      }
+
+      const updated = await orderRepo.updateOrderShippingFee({
+        orderId: hydrated.order.id,
+        shippingFee: nextOrder.shippingFee.amount,
+        totalAmount: nextOrder.totalAmount.amount,
+        updatedAt: new Date().toISOString(),
+      });
+
+      return toOrderDto(updated, { includeCostPrice: true });
+    },
+
+    async completePickup(
+      storeId: string,
+      orderId: string,
+      user: AuthUser,
+      input: CompletePickupInput
+    ): Promise<OrderDto> {
+      await storeService.assertStoreOwner(storeId, user);
+      const hydrated = await orderRepo.findById(orderId);
+      if (!hydrated || hydrated.order.store_id !== storeId) {
+        throw TokoErrors.orderNotFound();
+      }
+
+      let nextOrder;
+      try {
+        const domainOrder = toDomainOrder(hydrated);
+        nextOrder = completePickupOrder(
+          domainOrder,
+          input.pickup_note !== undefined ? input.pickup_note || null : undefined
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
+      }
+
+      const updated = await orderRepo.completePickupOrder({
+        orderId: hydrated.order.id,
+        pickupNote: nextOrder.pickupNote,
+        updatedAt: new Date().toISOString(),
       });
 
       return toOrderDto(updated, { includeCostPrice: true });

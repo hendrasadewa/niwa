@@ -2,6 +2,7 @@ import {
   createOrder,
   createOrderItem,
   createOrderPayment,
+  type FulfillmentType,
   type Order,
   type OrderStatus,
   type OrderType,
@@ -24,6 +25,8 @@ export function toDomainOrder(hydrated: HydratedOrderRow): Order {
     orderToken: order.order_token,
     clientOrderId: order.client_order_id,
     orderType: order.order_type as OrderType,
+    fulfillmentType: (order.fulfillment_type as FulfillmentType) ?? "shipping",
+    pickupNote: order.pickup_note ?? null,
     preorderBatchId: order.preorder_batch_id,
     items: items.map((i) =>
       createOrderItem({

@@ -52,6 +52,18 @@ export async function executeCreateShipment(
       "Cannot create a shipment for a cancelled order"
     );
   }
+  if (order.fulfillmentType === "in_person") {
+    throw new ShippingDomainError(
+      "INVALID_SHIPMENT",
+      "In-person POS orders do not use shipments"
+    );
+  }
+  if (order.fulfillmentType === "undecided") {
+    throw new ShippingDomainError(
+      "INVALID_SHIPMENT",
+      "Buyer must choose Shipping on the tracking link before a shipment can be created"
+    );
+  }
 
   const nowIso = command.nowIso ?? new Date().toISOString();
   const newShipment = createShipment({

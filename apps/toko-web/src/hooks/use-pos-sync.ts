@@ -6,6 +6,7 @@ import { ApiError } from "@niwa/api-client";
 import type {
   OrderDto,
   PosOrderInput,
+  PreorderBatchDto,
   ProductDto,
   PromotionDto,
   StoreDto,
@@ -52,6 +53,9 @@ export function usePosSync(activeStore: StoreDto | null) {
   );
   const [products, setProducts] = React.useState<ProductDto[]>([]);
   const [promotions, setPromotions] = React.useState<PromotionDto[]>([]);
+  const [preorderBatches, setPreorderBatches] = React.useState<
+    PreorderBatchDto[]
+  >([]);
   const [cachedStore, setCachedStore] = React.useState<StoreDto | null>(
     activeStore
   );
@@ -91,6 +95,7 @@ export function usePosSync(activeStore: StoreDto | null) {
     if (catalog) {
       setProducts(catalog.products);
       setPromotions(catalog.promotions);
+      setPreorderBatches(catalog.preorderBatches ?? []);
       setCachedStore(catalog.store);
       setCachedAt(catalog.cachedAt);
     }
@@ -110,17 +115,21 @@ export function usePosSync(activeStore: StoreDto | null) {
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         return;
       }
-      const [prodResp, promoResp] = await Promise.all([
+      const [prodResp, promoResp, batchResp] = await Promise.all([
         apiClient.get<{ products: ProductDto[] }>(
           `/api/v1/admin/stores/${storeId}/products`
         ),
         apiClient.get<{ promotions: PromotionDto[] }>(
           `/api/v1/admin/stores/${storeId}/promotions`
         ),
+        apiClient.get<{ batches: PreorderBatchDto[] }>(
+          `/api/v1/admin/stores/${storeId}/preorders`
+        ),
       ]);
       const now = new Date().toISOString();
       setProducts(prodResp.products);
       setPromotions(promoResp.promotions);
+      setPreorderBatches(batchResp.batches);
       setCachedStore(activeStore);
       setCachedAt(now);
 
@@ -129,6 +138,7 @@ export function usePosSync(activeStore: StoreDto | null) {
         store: activeStore,
         products: prodResp.products,
         promotions: promoResp.promotions,
+        preorderBatches: batchResp.batches,
         cachedAt: now,
       });
 
@@ -185,9 +195,15 @@ export function usePosSync(activeStore: StoreDto | null) {
           });
 
           await removePendingOrder(item.clientOrderId);
+          const slug = (cachedStore ?? activeStore)?.slug;
+          const trackingUrl =
+            slug && resp.order.order_token
+              ? `${window.location.origin}/store/${slug}/orders/${resp.order.order_token}`
+              : item.receipt.trackingUrl ?? null;
           await saveRecentReceipt({
             ...item.receipt,
             orderNumber: resp.order.order_number,
+            trackingUrl,
             synced: true,
           });
           synced += 1;
@@ -283,9 +299,16 @@ export function usePosSync(activeStore: StoreDto | null) {
           offline_queued: false,
         });
 
+        const slug = (cachedStore ?? activeStore)?.slug;
+        const trackingUrl =
+          slug && resp.order.order_token
+            ? `${window.location.origin}/store/${slug}/orders/${resp.order.order_token}`
+            : receiptDraft.trackingUrl ?? null;
+
         const syncedReceipt: PosReceiptData = {
           ...receiptDraft,
           orderNumber: resp.order.order_number,
+          trackingUrl,
           synced: true,
         };
         await saveRecentReceipt(syncedReceipt);
@@ -325,6 +348,7 @@ export function usePosSync(activeStore: StoreDto | null) {
     store: cachedStore ?? activeStore,
     products,
     promotions,
+    preorderBatches,
     cachedAt,
     qrisSrc: qrisDataUrl ?? (cachedStore ?? activeStore)?.payment_instructions?.qris_url ?? null,
     pendingOrders,

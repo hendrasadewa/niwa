@@ -4,6 +4,11 @@ import { executeCreatePosOrder } from "../src/services/use-cases/orders/index.ts
 import type { Order, OrderRepository } from "@niwa/toko/domain/orders";
 import { OrderDomainError } from "@niwa/toko/domain/orders";
 import {
+  createPreorderBatch,
+  type PreorderBatch,
+  type PreorderBatchRepository,
+} from "@niwa/toko/domain/preorder-batches";
+import {
   addVariant,
   createProduct,
   createProductVariant,
@@ -120,6 +125,7 @@ test("executeCreatePosOrder completes cash sale with change calculation and stoc
   );
 
   assert.equal(result.order.status, "completed");
+  assert.equal(result.order.fulfillmentType, "in_person");
   assert.equal(result.order.clientOrderId, "client_uuid_1");
   assert.equal(result.order.totalAmount.amount, 150_000);
   assert.equal(result.payment.method, "cash");
@@ -272,4 +278,92 @@ test("executeCreatePosOrder allows offline oversell when syncing offline sale", 
   assert.equal(synced.order.status, "completed");
   assert.equal(productRepo.saved.get("prod_1")?.variants[0]?.stock, 0);
   assert.equal(synced.stockWarnings.length, 1);
+});
+
+test("executeCreatePosOrder supports offline pre-order with DP and undecided fulfillment", async () => {
+  let poProd = createProduct("prod_po", "store_1", "Limited Jacket PO", {
+    type: "preorder",
+  });
+  poProd = addVariant(
+    poProd,
+    createProductVariant({
+      id: "var_po_1",
+      sku: "JKT-L",
+      label: "L",
+      isDefault: true,
+      options: [],
+      price: createMoney(200_000),
+      costPrice: createMoney(120_000),
+      stock: 0,
+    })
+  );
+
+  const batch = createPreorderBatch({
+    id: "batch_1",
+    storeId: "store_1",
+    productId: "prod_po",
+    batchName: "Batch Jan",
+    window: createDateWindow(
+      "2027-01-01T00:00:00.000Z",
+      "2027-01-20T00:00:00.000Z"
+    ),
+    maxQuota: 20,
+    reservedQty: 0,
+    estimatedShipDate: "2027-02-01",
+    allowDp: true,
+    dpPercentage: 50,
+    status: "open",
+  });
+
+  const savedBatches = new Map<string, PreorderBatch>([[batch.id, batch]]);
+  const batchRepo: PreorderBatchRepository = {
+    async findById(id) {
+      return savedBatches.get(id) ?? null;
+    },
+    async save(b) {
+      savedBatches.set(b.id, b);
+    },
+    async deleteById(id) {
+      savedBatches.delete(id);
+    },
+  };
+
+  const productRepo = makeProductRepo([poProd]);
+  const promotionRepo = makePromoRepo();
+  const orderRepo = makeOrderRepo();
+
+  const res = await executeCreatePosOrder(
+    {
+      productRepo,
+      batchRepo,
+      promotionRepo,
+      orderRepo,
+      generateOrderItemId: () => "oi_po_1",
+    },
+    {
+      orderId: "ord_pos_po",
+      paymentId: "pay_pos_po",
+      storeId: "store_1",
+      customerId: "cust_1",
+      verifiedBy: "usr_owner",
+      orderNumber: "POS-20270101-010",
+      orderToken: "tok_po_12345",
+      clientOrderId: "client_uuid_po",
+      orderType: "preorder",
+      preorderBatchId: "batch_1",
+      paymentPlan: "dp",
+      items: [{ productId: "prod_po", variantId: "var_po_1", quantity: 2 }],
+      paymentMethod: "qris",
+      soldAt: "2027-01-05T10:00:00.000Z",
+    }
+  );
+
+  assert.equal(res.order.orderType, "preorder");
+  assert.equal(res.order.fulfillmentType, "undecided");
+  assert.equal(res.order.status, "dp_paid");
+  assert.equal(res.order.totalAmount.amount, 400_000);
+  assert.equal(res.order.dpAmountDue.amount, 200_000);
+  assert.equal(res.payment.stage, "dp");
+  assert.equal(res.payment.amount.amount, 200_000);
+  assert.equal(savedBatches.get("batch_1")?.reservedQty, 2);
 });

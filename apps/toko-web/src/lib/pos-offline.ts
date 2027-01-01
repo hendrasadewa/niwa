@@ -1,6 +1,9 @@
 import type {
+  OrderType,
   PaymentMethod,
+  PaymentPlan,
   PosOrderInput,
+  PreorderBatchDto,
   ProductDto,
   PromotionDto,
   StoreDto,
@@ -19,6 +22,7 @@ export interface PosCatalogCacheEntry {
   store: StoreDto;
   products: ProductDto[];
   promotions: PromotionDto[];
+  preorderBatches?: PreorderBatchDto[];
   cachedAt: string;
 }
 
@@ -44,6 +48,11 @@ export interface PosReceiptData {
   storeName: string;
   storeWhatsapp: string;
   orderNumber: string;
+  orderType?: OrderType;
+  paymentPlan?: PaymentPlan;
+  amountPaidNow?: number;
+  remainingDue?: number;
+  trackingUrl?: string | null;
   soldAt: string;
   customerName: string;
   customerPhone: string | null;

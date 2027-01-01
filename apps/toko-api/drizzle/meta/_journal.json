@@ -43,6 +43,13 @@
       "when": 1798798131324,
       "tag": "0005_dizzy_gabe_jones",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798811902093,
+      "tag": "0006_cultured_hannibal_king",
+      "breakpoints": true
     }
   ]
 }

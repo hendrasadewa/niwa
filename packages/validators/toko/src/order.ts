@@ -5,6 +5,14 @@ import type { OrderShipmentDto } from "./shipping";
 export const OrderTypeSchema = ProductTypeSchema;
 export type OrderType = z.infer<typeof OrderTypeSchema>;
 
+export const FulfillmentTypeSchema = z.enum([
+  "in_person",
+  "undecided",
+  "pickup",
+  "shipping",
+]);
+export type FulfillmentType = z.infer<typeof FulfillmentTypeSchema>;
+
 export const OrderChannelSchema = z.enum(["microsite", "whatsapp", "offline"]);
 export type OrderChannel = z.infer<typeof OrderChannelSchema>;
 
@@ -89,6 +97,7 @@ export const ManualOrderSchema = z.object({
   customer: GuestCustomerInputSchema,
   channel: z.enum(["whatsapp", "offline"]),
   order_type: OrderTypeSchema,
+  fulfillment_type: FulfillmentTypeSchema.optional(),
   preorder_batch_id: z.string().trim().min(1).nullable().optional(),
   items: z
     .array(
@@ -111,6 +120,9 @@ export const PosOrderSchema = z.object({
   client_order_id: z.string().trim().min(4).max(80),
   sold_at: z.string().datetime().optional(),
   offline_queued: z.boolean().default(false),
+  order_type: OrderTypeSchema.default("ready_stock"),
+  preorder_batch_id: z.string().trim().min(1).nullable().optional(),
+  payment_plan: PaymentPlanSchema.default("full"),
   customer: PosCustomerInputSchema.optional(),
   items: z
     .array(
@@ -127,6 +139,33 @@ export const PosOrderSchema = z.object({
   notes: z.string().trim().max(500).optional().or(z.literal("")),
 });
 export type PosOrderInput = z.infer<typeof PosOrderSchema>;
+
+export const SelectFulfillmentSchema = z
+  .object({
+    fulfillment_type: z.enum(["pickup", "shipping"]),
+    shipping_address: z.string().trim().max(400).optional().or(z.literal("")),
+    pickup_note: z.string().trim().max(300).optional().or(z.literal("")),
+  })
+  .refine(
+    (val) =>
+      val.fulfillment_type !== "shipping" ||
+      Boolean(val.shipping_address && val.shipping_address.trim().length >= 5),
+    {
+      message: "Delivery address is required when choosing shipping",
+      path: ["shipping_address"],
+    }
+  );
+export type SelectFulfillmentInput = z.infer<typeof SelectFulfillmentSchema>;
+
+export const UpdateShippingFeeSchema = z.object({
+  shipping_fee: z.number().int().min(0),
+});
+export type UpdateShippingFeeInput = z.infer<typeof UpdateShippingFeeSchema>;
+
+export const CompletePickupSchema = z.object({
+  pickup_note: z.string().trim().max(300).optional().or(z.literal("")),
+});
+export type CompletePickupInput = z.infer<typeof CompletePickupSchema>;
 
 export const UpdateOrderStatusSchema = z.object({
   status: OrderStatusSchema,
@@ -198,6 +237,8 @@ export interface OrderDto {
   order_token: string;
   client_order_id: string | null;
   order_type: OrderType;
+  fulfillment_type: FulfillmentType;
+  pickup_note: string | null;
   preorder_batch_id: string | null;
   preorder_batch_name?: string | null;
   channel: OrderChannel;

@@ -362,6 +362,77 @@ export function createOrderRepo(db: Database) {
       const updated = await this.findById(params.orderId);
       return updated!;
     },
+
+    async updateOrderFulfillmentAtomic(params: {
+      orderId: string;
+      customerId: string;
+      fulfillmentType: string;
+      pickupNote: string | null;
+      shippingAddress?: string | null;
+      updatedAt: string;
+    }): Promise<HydratedOrderRow> {
+      const statements: any[] = [
+        db
+          .update(orders)
+          .set({
+            fulfillment_type: params.fulfillmentType,
+            pickup_note: params.pickupNote,
+            updated_at: params.updatedAt,
+          })
+          .where(eq(orders.id, params.orderId)),
+      ];
+
+      if (params.shippingAddress && params.shippingAddress.trim().length > 0) {
+        statements.push(
+          db
+            .update(customers)
+            .set({
+              address: params.shippingAddress.trim(),
+              updated_at: params.updatedAt,
+            })
+            .where(eq(customers.id, params.customerId))
+        );
+      }
+
+      await db.batch(statements as [any, ...any[]]);
+      const updated = await this.findById(params.orderId);
+      return updated!;
+    },
+
+    async updateOrderShippingFee(params: {
+      orderId: string;
+      shippingFee: number;
+      totalAmount: number;
+      updatedAt: string;
+    }): Promise<HydratedOrderRow> {
+      await db
+        .update(orders)
+        .set({
+          shipping_fee: params.shippingFee,
+          total_amount: params.totalAmount,
+          updated_at: params.updatedAt,
+        })
+        .where(eq(orders.id, params.orderId));
+      const updated = await this.findById(params.orderId);
+      return updated!;
+    },
+
+    async completePickupOrder(params: {
+      orderId: string;
+      pickupNote: string | null;
+      updatedAt: string;
+    }): Promise<HydratedOrderRow> {
+      await db
+        .update(orders)
+        .set({
+          status: "completed",
+          pickup_note: params.pickupNote,
+          updated_at: params.updatedAt,
+        })
+        .where(eq(orders.id, params.orderId));
+      const updated = await this.findById(params.orderId);
+      return updated!;
+    },
   };
 }
 

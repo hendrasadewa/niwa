@@ -38,6 +38,8 @@ import {
 import { useToast } from "@niwa/ui/hooks";
 import type {
   PaymentMethod,
+  PaymentPlan,
+  PreorderBatchDto,
   ProductDto,
   ProductVariantDto,
   PromotionDto,
@@ -143,6 +145,7 @@ export default function AdminPosPage() {
     store,
     products,
     promotions,
+    preorderBatches,
     cachedAt,
     qrisSrc,
     pendingOrders,
@@ -155,6 +158,12 @@ export default function AdminPosPage() {
     submitPosOrder,
   } = usePosSync(activeStore);
 
+  const [posMode, setPosMode] = React.useState<"ready_stock" | "preorder">(
+    "ready_stock"
+  );
+  const [activeBatchId, setActiveBatchId] = React.useState<string | null>(null);
+  const [posPaymentPlan, setPosPaymentPlan] =
+    React.useState<PaymentPlan>("full");
   const [search, setSearch] = React.useState("");
   const [activeTag, setActiveTag] = React.useState<string | null>(null);
   const [cart, setCart] = React.useState<PosCartLine[]>([]);
@@ -190,26 +199,64 @@ export default function AdminPosPage() {
     [products]
   );
 
+  // Open pre-order batches paired with their active preorder product
+  const openPreorderEntries = React.useMemo(() => {
+    const productById = new Map(products.map((p) => [p.id, p]));
+    return preorderBatches
+      .filter((b) => b.status === "open")
+      .map((batch) => ({
+        batch,
+        product: productById.get(batch.product_id) ?? null,
+      }))
+      .filter(
+        (entry): entry is { batch: PreorderBatchDto; product: ProductDto } =>
+          Boolean(entry.product && entry.product.is_active)
+      );
+  }, [preorderBatches, products]);
+
+  const activeBatch = React.useMemo(
+    () =>
+      openPreorderEntries.find((e) => e.batch.id === activeBatchId)?.batch ??
+      null,
+    [openPreorderEntries, activeBatchId]
+  );
+
+  const activeCatalogProducts = React.useMemo(
+    () =>
+      posMode === "ready_stock"
+        ? readyStockProducts
+        : openPreorderEntries.map((e) => e.product),
+    [posMode, readyStockProducts, openPreorderEntries]
+  );
+
   const allTags = React.useMemo(() => {
     const set = new Set<string>();
-    for (const p of readyStockProducts) {
+    for (const p of activeCatalogProducts) {
       for (const t of p.tags) set.add(t);
     }
     return Array.from(set).sort();
-  }, [readyStockProducts]);
+  }, [activeCatalogProducts]);
 
   const getAvailableStock = React.useCallback(
     (productId: string, variant: ProductVariantDto) => {
+      if (posMode === "preorder") {
+        const entry = openPreorderEntries.find(
+          (e) => e.product.id === productId
+        );
+        if (!entry) return 0;
+        if (entry.batch.max_quota === null) return 999;
+        return Math.max(0, entry.batch.max_quota - entry.batch.reserved_qty);
+      }
       const pendingQty =
         pendingStockDeductions.get(`${productId}:${variant.id}`) ?? 0;
       return Math.max(0, variant.stock_qty - pendingQty);
     },
-    [pendingStockDeductions]
+    [posMode, openPreorderEntries, pendingStockDeductions]
   );
 
   const filteredProducts = React.useMemo(() => {
     const q = search.trim().toLowerCase();
-    return readyStockProducts.filter((p) => {
+    return activeCatalogProducts.filter((p) => {
       if (activeTag && !p.tags.includes(activeTag)) return false;
       if (!q) return true;
       if (p.name.toLowerCase().includes(q)) return true;
@@ -220,15 +267,33 @@ export default function AdminPosPage() {
           v.label.toLowerCase().includes(q)
       );
     });
-  }, [readyStockProducts, search, activeTag]);
+  }, [activeCatalogProducts, search, activeTag]);
 
   const addVariantToCart = React.useCallback(
     (product: ProductDto, variant: ProductVariantDto) => {
+      if (posMode === "preorder") {
+        const entry = openPreorderEntries.find(
+          (e) => e.product.id === product.id
+        );
+        if (!entry) return;
+        if (activeBatchId && activeBatchId !== entry.batch.id && cart.length > 0) {
+          toast({
+            title: "One pre-order batch per order",
+            description:
+              "Clear the current pre-order cart before switching to another batch.",
+            variant: "destructive",
+          });
+          return;
+        }
+        setActiveBatchId(entry.batch.id);
+        if (!entry.batch.allow_dp) setPosPaymentPlan("full");
+      }
+
       const available = getAvailableStock(product.id, variant);
       if (available <= 0) {
         toast({
-          title: "Out of stock",
-          description: `${product.name} (${variant.label}) has 0 stock left.`,
+          title: posMode === "preorder" ? "Quota full" : "Out of stock",
+          description: `${product.name} (${variant.label}) has no remaining availability.`,
           variant: "destructive",
         });
         return;
@@ -279,7 +344,15 @@ export default function AdminPosPage() {
         ];
       });
     },
-    [getAvailableStock, promotions, toast]
+    [
+      posMode,
+      openPreorderEntries,
+      activeBatchId,
+      cart.length,
+      getAvailableStock,
+      promotions,
+      toast,
+    ]
   );
 
   const handleProductClick = (product: ProductDto) => {
@@ -377,6 +450,13 @@ export default function AdminPosPage() {
 
   const discountAmount = voucherEval.valid ? voucherEval.discount : 0;
   const totalAmount = Math.max(0, subtotal - discountAmount);
+  const effectivePaymentPlan: PaymentPlan =
+    posMode === "preorder" && activeBatch?.allow_dp ? posPaymentPlan : "full";
+  const amountDueNow =
+    posMode === "preorder" && effectivePaymentPlan === "dp" && activeBatch
+      ? Math.round((totalAmount * (activeBatch.dp_percentage ?? 50)) / 100)
+      : totalAmount;
+  const remainingDue = Math.max(0, totalAmount - amountDueNow);
   const totalItemCount = cart.reduce((sum, l) => sum + l.quantity, 0);
 
   const handleApplyVoucher = () => {
@@ -400,6 +480,8 @@ export default function AdminPosPage() {
 
   const resetSale = () => {
     setCart([]);
+    setActiveBatchId(null);
+    setPosPaymentPlan("full");
     setCustomerName("");
     setCustomerPhone("");
     setShowCustomerFields(false);
@@ -427,7 +509,7 @@ export default function AdminPosPage() {
     const trimmedPhone = customerPhone.trim();
     const changeAmount =
       paymentMethod === "cash" && amountTendered !== null
-        ? Math.max(0, amountTendered - totalAmount)
+        ? Math.max(0, amountTendered - amountDueNow)
         : 0;
 
     const receiptDraft: PosReceiptData = {
@@ -436,6 +518,11 @@ export default function AdminPosPage() {
       storeName: store.name,
       storeWhatsapp: store.whatsapp_number,
       orderNumber: localReceiptNumber,
+      orderType: posMode,
+      paymentPlan: effectivePaymentPlan,
+      amountPaidNow: amountDueNow,
+      remainingDue,
+      trackingUrl: null,
       soldAt,
       customerName: trimmedName || "Walk-in Customer",
       customerPhone: trimmedPhone || null,
@@ -458,7 +545,9 @@ export default function AdminPosPage() {
       totalAmount,
       paymentMethod,
       amountTendered:
-        paymentMethod === "cash" ? (amountTendered ?? totalAmount) : totalAmount,
+        paymentMethod === "cash"
+          ? (amountTendered ?? amountDueNow)
+          : amountDueNow,
       changeAmount,
       notes: notes.trim() || null,
       synced: false,
@@ -470,6 +559,13 @@ export default function AdminPosPage() {
           client_order_id: clientOrderId,
           sold_at: soldAt,
           offline_queued: !isOnline,
+          order_type: posMode,
+          ...(posMode === "preorder" && activeBatchId
+            ? {
+                preorder_batch_id: activeBatchId,
+                payment_plan: effectivePaymentPlan,
+              }
+            : { payment_plan: "full" }),
           ...(trimmedName || trimmedPhone
             ? {
                 customer: {
@@ -486,8 +582,8 @@ export default function AdminPosPage() {
           payment_method: paymentMethod,
           amount_tendered:
             paymentMethod === "cash"
-              ? (amountTendered ?? totalAmount)
-              : totalAmount,
+              ? (amountTendered ?? amountDueNow)
+              : amountDueNow,
           voucher_code: appliedVoucher ?? "",
           notes: notes.trim(),
         },
@@ -587,6 +683,38 @@ export default function AdminPosPage() {
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         {/* Catalog Picker (below sticky Current Sale on mobile/tablet, left on desktop) */}
         <div className="order-2 space-y-4 lg:order-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={posMode === "ready_stock" ? "default" : "outline"}
+              className="h-8 rounded-full px-3.5 text-xs"
+              onClick={() => {
+                if (posMode === "ready_stock") return;
+                resetSale();
+                setActiveTag(null);
+                setPosMode("ready_stock");
+              }}
+            >
+              Ready Stock ({readyStockProducts.length})
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={posMode === "preorder" ? "default" : "outline"}
+              className="h-8 rounded-full px-3.5 text-xs"
+              onClick={() => {
+                if (posMode === "preorder") return;
+                resetSale();
+                setActiveTag(null);
+                setShowCustomerFields(true);
+                setPosMode("preorder");
+              }}
+            >
+              Pre-order ({openPreorderEntries.length})
+            </Button>
+          </div>
+
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -643,11 +771,17 @@ export default function AdminPosPage() {
             </div>
           ) : filteredProducts.length === 0 ? (
             <EmptyState
-              title="No ready-stock products found"
+              title={
+                posMode === "preorder"
+                  ? "No open pre-order batches"
+                  : "No ready-stock products found"
+              }
               description={
-                readyStockProducts.length === 0
-                  ? "Add active ready-stock products in Products to sell them at the POS."
-                  : "Try a different search term or tag filter."
+                posMode === "preorder"
+                  ? "Open a pre-order batch in Pre-orders to accept offline pre-order payments at the POS."
+                  : readyStockProducts.length === 0
+                    ? "Add active ready-stock products in Products to sell them at the POS."
+                    : "Try a different search term or tag filter."
               }
             />
           ) : (
@@ -1067,6 +1201,39 @@ export default function AdminPosPage() {
                 <span className="font-mono">{formatIdr(totalAmount)}</span>
               </div>
 
+              {posMode === "preorder" && activeBatch?.allow_dp && cart.length > 0 && (
+                <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-border bg-surface-muted/60 p-2 text-xs">
+                  <span className="font-medium">Payment Plan</span>
+                  <div className="flex gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={posPaymentPlan === "full" ? "default" : "outline"}
+                      className="h-7 px-2.5 text-[11px]"
+                      onClick={() => setPosPaymentPlan("full")}
+                    >
+                      Full
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={posPaymentPlan === "dp" ? "default" : "outline"}
+                      className="h-7 px-2.5 text-[11px]"
+                      onClick={() => setPosPaymentPlan("dp")}
+                    >
+                      DP {activeBatch.dp_percentage ?? 50}%
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {posMode === "preorder" && cart.length > 0 && (
+                <p className="text-[11px] text-muted-foreground">
+                  Pre-order fulfillment stays undecided — buyer chooses Pickup
+                  or Shipping via the tracking link on their receipt.
+                </p>
+              )}
+
               <Button
                 type="button"
                 size="lg"
@@ -1074,7 +1241,9 @@ export default function AdminPosPage() {
                 disabled={cart.length === 0}
                 onClick={() => setPaymentOpen(true)}
               >
-                Charge {formatIdr(totalAmount)}
+                {posMode === "preorder" && effectivePaymentPlan === "dp"
+                  ? `Charge DP ${formatIdr(amountDueNow)}`
+                  : `Charge ${formatIdr(amountDueNow)}`}
               </Button>
             </div>
           </CardContent>
@@ -1202,7 +1371,7 @@ export default function AdminPosPage() {
       <PosPaymentDialog
         open={paymentOpen}
         onOpenChange={setPaymentOpen}
-        totalAmount={totalAmount}
+        totalAmount={amountDueNow}
         store={store}
         qrisSrc={qrisSrc}
         isSubmitting={isSubmitting}

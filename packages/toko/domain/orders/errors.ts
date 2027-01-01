@@ -5,7 +5,8 @@ export type OrderDomainErrorCode =
   | "INSUFFICIENT_PAYMENT_TENDERED"
   | "PAYMENT_NOT_FOUND"
   | "PAYMENT_ALREADY_PROCESSED"
-  | "INVALID_ORDER_TRANSITION";
+  | "INVALID_ORDER_TRANSITION"
+  | "INVALID_FULFILLMENT";
 
 export class OrderDomainError extends Error {
   readonly code: OrderDomainErrorCode;

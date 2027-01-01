@@ -12,15 +12,23 @@ export const ShipmentStatusSchema = z.enum([
 ]);
 export type ShipmentStatus = z.infer<typeof ShipmentStatusSchema>;
 
-export const CreateShipmentSchema = z.object({
-  method: ShipmentMethodSchema.default("courier"),
-  courier: z.string().trim().min(1, "Courier name is required").max(80),
-  tracking_number: z.string().trim().max(120).nullable().optional(),
-  status: ShipmentStatusSchema.default("shipped"),
-  notes: z.string().trim().max(300).nullable().optional(),
-  replace_active_shipment: z.boolean().default(true),
-  replace_reason: z.string().trim().max(200).nullable().optional(),
-});
+export const CreateShipmentSchema = z
+  .object({
+    method: ShipmentMethodSchema.default("courier"),
+    courier: z.string().trim().max(80).default(""),
+    tracking_number: z.string().trim().max(120).nullable().optional(),
+    status: ShipmentStatusSchema.default("shipped"),
+    notes: z.string().trim().max(300).nullable().optional(),
+    replace_active_shipment: z.boolean().default(true),
+    replace_reason: z.string().trim().max(200).nullable().optional(),
+  })
+  .refine(
+    (val) => val.method === "pickup" || val.courier.trim().length >= 1,
+    {
+      message: "Courier name is required",
+      path: ["courier"],
+    }
+  );
 export type CreateShipmentInput = z.infer<typeof CreateShipmentSchema>;
 
 export const UpdateShipmentSchema = z.object({

@@ -1,4 +1,5 @@
 import type {
+  FulfillmentType,
   OrderChannel,
   OrderDto,
   OrderStatus,
@@ -33,6 +34,8 @@ export function toOrderDto(
     order_token: order.order_token,
     client_order_id: order.client_order_id,
     order_type: order.order_type as OrderType,
+    fulfillment_type: (order.fulfillment_type as FulfillmentType) ?? "shipping",
+    pickup_note: order.pickup_note ?? null,
     preorder_batch_id: order.preorder_batch_id,
     preorder_batch_name: batchName,
     channel: order.channel as OrderChannel,

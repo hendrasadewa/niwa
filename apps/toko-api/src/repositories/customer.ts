@@ -69,6 +69,22 @@ export function createCustomerRepo(db: Database) {
         .returning();
       return created!;
     },
+
+    async updateAddress(
+      customerId: string,
+      address: string,
+      updatedAt: string
+    ): Promise<CustomerRow | null> {
+      const [updated] = await db
+        .update(customers)
+        .set({
+          address,
+          updated_at: updatedAt,
+        })
+        .where(eq(customers.id, customerId))
+        .returning();
+      return updated ?? null;
+    },
   };
 }
 

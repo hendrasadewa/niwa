@@ -7,6 +7,8 @@ import {
   CreditCard,
   ExternalLink,
   MessageCircle,
+  Store,
+  Truck,
   Upload,
 } from "lucide-react";
 import {
@@ -17,6 +19,9 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Input,
+  Label,
+  Textarea,
 } from "@niwa/ui/primitives";
 import { useToast } from "@niwa/ui/hooks";
 import type { OrderDto, PaymentStage, StoreDto } from "@niwa/toko-validators";
@@ -42,6 +47,16 @@ export function OrderTrackerClient({
   const { toast } = useToast();
   const [order, setOrder] = React.useState<OrderDto>(initialOrder);
   const [uploading, setUploading] = React.useState(false);
+  const [chosenFulfillment, setChosenFulfillment] = React.useState<
+    "pickup" | "shipping"
+  >("pickup");
+  const [shippingAddress, setShippingAddress] = React.useState(
+    initialOrder.customer_address ?? ""
+  );
+  const [pickupNote, setPickupNote] = React.useState(
+    initialOrder.pickup_note ?? ""
+  );
+  const [savingFulfillment, setSavingFulfillment] = React.useState(false);
 
   const statusMeta = ORDER_STATUS_META[order.status];
   const trackingUrl =
@@ -57,18 +72,62 @@ export function OrderTrackerClient({
       const hasVerified = order.payments.some(
         (p) => p.payment_stage === "full" && p.status === "verified"
       );
-      return hasVerified ? null : "full";
+      if (!hasVerified) return "full";
+      return order.remaining_amount_due > 0 ? "settlement" : null;
     }
     // DP + Settlement plan
     const dpVerified = order.payments.some(
       (p) => p.payment_stage === "dp" && p.status === "verified"
     );
     if (!dpVerified) return "dp";
-    const settlementVerified = order.payments.some(
-      (p) => p.payment_stage === "settlement" && p.status === "verified"
-    );
-    return settlementVerified ? null : "settlement";
+    return order.remaining_amount_due > 0 ? "settlement" : null;
   }, [order]);
+
+  const handleSaveFulfillment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (
+      chosenFulfillment === "shipping" &&
+      shippingAddress.trim().length < 5
+    ) {
+      toast({
+        title: "Delivery address required",
+        description: "Please enter your full delivery address for shipping.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setSavingFulfillment(true);
+    try {
+      const res = await apiClient.patch<{ order: OrderDto }>(
+        `/api/v1/public/stores/${store.slug}/orders/${order.order_token}/fulfillment`,
+        {
+          fulfillment_type: chosenFulfillment,
+          ...(chosenFulfillment === "shipping"
+            ? { shipping_address: shippingAddress.trim() }
+            : { pickup_note: pickupNote.trim() }),
+        }
+      );
+      setOrder(res.order);
+      toast({
+        title:
+          chosenFulfillment === "pickup"
+            ? "Self-Pickup selected"
+            : "Shipping selected",
+        description:
+          chosenFulfillment === "pickup"
+            ? "The seller has been notified that you will pick up your order."
+            : "Your delivery address has been saved for the seller.",
+      });
+    } catch (err) {
+      toast({
+        title: "Could not save fulfillment choice",
+        description: formatApiErrorMessage(err),
+        variant: "destructive",
+      });
+    } finally {
+      setSavingFulfillment(false);
+    }
+  };
 
   const amountDueForStage =
     nextPaymentStage === "dp"
@@ -243,6 +302,123 @@ export function OrderTrackerClient({
         </CardContent>
       </Card>
 
+      {/* Pre-order Buyer Fulfillment Selection (Pickup vs. Shipping) */}
+      {order.order_type === "preorder" &&
+        order.fulfillment_type === "undecided" &&
+        order.status !== "cancelled" &&
+        order.status !== "completed" && (
+          <Card className="rounded-[var(--radius-xl)] border-primary/40 bg-surface shadow-[var(--shadow-card)]">
+            <CardHeader>
+              <CardTitle className="font-serif text-xl font-medium">
+                Choose How You Want to Receive Your Pre-order
+              </CardTitle>
+              <CardDescription>
+                Select Self-Pickup or Shipping so the seller can prepare your
+                order once it is ready.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSaveFulfillment} className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setChosenFulfillment("pickup")}
+                    className={`flex flex-col items-start gap-1 rounded-[var(--radius-lg)] border p-3.5 text-left transition-colors ${
+                      chosenFulfillment === "pickup"
+                        ? "border-primary bg-primary-soft/50"
+                        : "border-border bg-surface hover:border-primary/40"
+                    }`}
+                  >
+                    <Store className="h-4 w-4 text-primary" />
+                    <div className="text-sm font-semibold">Self-Pickup</div>
+                    <div className="text-xs text-muted-foreground">
+                      Pick up directly at the store or booth (no shipping fee)
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChosenFulfillment("shipping")}
+                    className={`flex flex-col items-start gap-1 rounded-[var(--radius-lg)] border p-3.5 text-left transition-colors ${
+                      chosenFulfillment === "shipping"
+                        ? "border-primary bg-primary-soft/50"
+                        : "border-border bg-surface hover:border-primary/40"
+                    }`}
+                  >
+                    <Truck className="h-4 w-4 text-primary" />
+                    <div className="text-sm font-semibold">Shipping</div>
+                    <div className="text-xs text-muted-foreground">
+                      Deliver via courier or instant delivery to your address
+                    </div>
+                  </button>
+                </div>
+
+                {chosenFulfillment === "pickup" ? (
+                  <div className="space-y-1.5">
+                    <Label>Preferred Pickup Time / Note (optional)</Label>
+                    <Input
+                      value={pickupNote}
+                      onChange={(e) => setPickupNote(e.target.value)}
+                      placeholder="e.g. Saturday afternoon or after 5 PM"
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Label>Delivery Address</Label>
+                    <Textarea
+                      rows={3}
+                      value={shippingAddress}
+                      onChange={(e) => setShippingAddress(e.target.value)}
+                      placeholder="Enter your full street address, district, city, and postal code"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      The seller may add the shipping fee after confirming your
+                      address.
+                    </p>
+                  </div>
+                )}
+
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={savingFulfillment}
+                >
+                  {savingFulfillment
+                    ? "Saving..."
+                    : chosenFulfillment === "pickup"
+                      ? "Confirm Self-Pickup"
+                      : "Confirm Shipping & Save Address"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+      {/* Self-Pickup Status Card */}
+      {order.fulfillment_type === "pickup" && (
+        <Card className="rounded-[var(--radius-xl)] border-border bg-surface shadow-[var(--shadow-card)]">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2 font-serif text-lg font-medium">
+                <Store className="h-4 w-4 text-primary" />
+                Self-Pickup
+              </CardTitle>
+              <Badge variant="outline">
+                {order.status === "completed"
+                  ? "Picked Up"
+                  : order.status === "ready_to_ship"
+                    ? "Ready for Pickup"
+                    : "Scheduled"}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="text-xs text-muted-foreground">
+            {order.pickup_note
+              ? `Note: ${order.pickup_note}`
+              : "You selected self-pickup. Please coordinate with the seller via WhatsApp when ready."}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Payment Instructions & Proof Upload */}
       {nextPaymentStage && (
         <Card className="rounded-[var(--radius-xl)] border-border bg-surface shadow-[var(--shadow-card)]">
@@ -398,11 +574,17 @@ export function OrderTrackerClient({
               <span>−{formatIdr(order.discount_amount)}</span>
             </div>
           )}
+          {order.shipping_fee > 0 && (
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>Shipping Fee</span>
+              <span>{formatIdr(order.shipping_fee)}</span>
+            </div>
+          )}
           <div className="flex justify-between border-t border-border pt-2 font-semibold">
             <span>Total</span>
             <span>{formatIdr(order.total_amount)}</span>
           </div>
-          {order.payment_plan === "dp" && (
+          {(order.payment_plan === "dp" || order.remaining_amount_due > 0) && (
             <div className="flex justify-between text-xs text-muted-foreground">
               <span>Remaining Balance</span>
               <span>{formatIdr(order.remaining_amount_due)}</span>

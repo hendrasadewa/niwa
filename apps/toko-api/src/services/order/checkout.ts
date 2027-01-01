@@ -109,6 +109,8 @@ export function createOrderCheckoutMethods(deps: {
           order_number: order.orderNumber,
           order_token: order.orderToken,
           order_type: order.orderType,
+          fulfillment_type: order.fulfillmentType,
+          pickup_note: order.pickupNote,
           preorder_batch_id: order.preorderBatchId,
           channel: "microsite",
           subtotal: order.subtotal.amount,
@@ -210,6 +212,8 @@ export function createOrderCheckoutMethods(deps: {
           order_number: order.orderNumber,
           order_token: order.orderToken,
           order_type: order.orderType,
+          fulfillment_type: order.fulfillmentType,
+          pickup_note: order.pickupNote,
           preorder_batch_id: order.preorderBatchId,
           channel: "microsite",
           subtotal: order.subtotal.amount,
@@ -273,6 +277,14 @@ export function createOrderCheckoutMethods(deps: {
         updated_at: now,
       });
 
+      const resolvedFulfillmentType =
+        input.fulfillment_type ??
+        (input.order_type === "preorder"
+          ? "undecided"
+          : input.channel === "offline"
+            ? "in_person"
+            : "shipping");
+
       let checkout;
       try {
         checkout = await executeCreateManualOrder(
@@ -289,6 +301,7 @@ export function createOrderCheckoutMethods(deps: {
             orderNumber: generateOrderNumber(seq),
             orderToken: generateOrderToken(28),
             orderType: input.order_type,
+            fulfillmentType: resolvedFulfillmentType,
             preorderBatchId:
               input.order_type === "preorder"
                 ? (input.preorder_batch_id ?? null)
@@ -299,7 +312,10 @@ export function createOrderCheckoutMethods(deps: {
               quantity: i.quantity,
             })),
             paymentPlan: input.payment_plan,
-            shippingFeeAmount: input.shipping_fee ?? 0,
+            shippingFeeAmount:
+              resolvedFulfillmentType === "in_person"
+                ? 0
+                : (input.shipping_fee ?? 0),
             markAsPaid: input.mark_as_paid,
             nowIso: now,
           }
@@ -310,6 +326,10 @@ export function createOrderCheckoutMethods(deps: {
 
       const { order, updatedBatch } = checkout;
       const totalQty = order.items.reduce((sum, i) => sum + i.quantity, 0);
+      const finalStatus =
+        resolvedFulfillmentType === "in_person" && input.mark_as_paid
+          ? "completed"
+          : order.status;
       const created = await orderRepo.createOrderAtomic({
         order: {
           id: order.id,
@@ -318,6 +338,8 @@ export function createOrderCheckoutMethods(deps: {
           order_number: order.orderNumber,
           order_token: order.orderToken,
           order_type: order.orderType,
+          fulfillment_type: order.fulfillmentType,
+          pickup_note: order.pickupNote,
           preorder_batch_id: order.preorderBatchId,
           channel: input.channel,
           subtotal: order.subtotal.amount,
@@ -327,7 +349,7 @@ export function createOrderCheckoutMethods(deps: {
           total_amount: order.totalAmount.amount,
           payment_plan: order.paymentPlan,
           dp_amount_due: order.dpAmountDue.amount,
-          status: order.status,
+          status: finalStatus,
           notes: input.notes || null,
           created_at: now,
           updated_at: now,
@@ -437,6 +459,7 @@ export function createOrderCheckoutMethods(deps: {
         result = await executeCreatePosOrder(
           {
             productRepo: staging.productRepo,
+            batchRepo: staging.batchRepo,
             promotionRepo: staging.promotionRepo,
             orderRepo: staging.orderRepo,
             generateOrderItemId: () => generateId("oi"),
@@ -450,6 +473,9 @@ export function createOrderCheckoutMethods(deps: {
             orderNumber: generateOrderNumber(seq, new Date(soldAt)),
             orderToken: generateOrderToken(28),
             clientOrderId: input.client_order_id,
+            orderType: input.order_type ?? "ready_stock",
+            preorderBatchId: input.preorder_batch_id ?? null,
+            paymentPlan: input.payment_plan ?? "full",
             items: input.items.map((i) => ({
               productId: i.product_id,
               variantId: i.variant_id,
@@ -466,7 +492,9 @@ export function createOrderCheckoutMethods(deps: {
         mapTokoDomainError(err);
       }
 
-      const { order, payment, appliedPromotionId, stockWarnings } = result;
+      const { order, payment, updatedBatch, appliedPromotionId, stockWarnings } =
+        result;
+      const totalQty = order.items.reduce((sum, i) => sum + i.quantity, 0);
       const created = await orderRepo.createOrderAtomic({
         order: {
           id: order.id,
@@ -476,15 +504,17 @@ export function createOrderCheckoutMethods(deps: {
           order_token: order.orderToken,
           client_order_id: order.clientOrderId,
           order_type: order.orderType,
-          preorder_batch_id: null,
+          fulfillment_type: order.fulfillmentType,
+          pickup_note: order.pickupNote,
+          preorder_batch_id: order.preorderBatchId,
           channel: "offline",
           subtotal: order.subtotal.amount,
           promo_id: appliedPromotionId,
           discount_amount: order.discountAmount.amount,
           shipping_fee: 0,
           total_amount: order.totalAmount.amount,
-          payment_plan: "full",
-          dp_amount_due: 0,
+          payment_plan: order.paymentPlan,
+          dp_amount_due: order.dpAmountDue.amount,
           status: order.status,
           notes: input.notes || null,
           created_at: soldAt,
@@ -519,11 +549,17 @@ export function createOrderCheckoutMethods(deps: {
           rejection_reason: null,
           created_at: payment.createdAt,
         },
-        stockDecrements: order.items.map((item) => ({
-          productId: item.productId,
-          variantId: item.variantId,
-          quantity: item.quantity,
-        })),
+        stockDecrements:
+          order.orderType === "ready_stock"
+            ? order.items.map((item) => ({
+                productId: item.productId,
+                variantId: item.variantId,
+                quantity: item.quantity,
+              }))
+            : undefined,
+        batchReserve: updatedBatch
+          ? { batchId: updatedBatch.id, quantity: totalQty }
+          : null,
         promoId: appliedPromotionId,
       });
 

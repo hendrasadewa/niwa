@@ -1,6 +1,7 @@
 import {
   createOrder,
   createOrderItem,
+  type FulfillmentType,
   type Order,
   type OrderItem,
   type OrderRepository,
@@ -42,6 +43,7 @@ export interface CreateManualOrderCommand {
   readonly orderNumber: string;
   readonly orderToken: string;
   readonly orderType: OrderType;
+  readonly fulfillmentType?: FulfillmentType;
   readonly preorderBatchId?: string | null;
   readonly items: readonly ManualOrderItemInput[];
   readonly paymentPlan: PaymentPlan;
@@ -155,6 +157,9 @@ export async function executeCreateManualOrder(
     orderNumber: command.orderNumber,
     orderToken: command.orderToken,
     orderType: command.orderType,
+    fulfillmentType:
+      command.fulfillmentType ??
+      (command.orderType === "preorder" ? "undecided" : "shipping"),
     preorderBatchId: command.preorderBatchId ?? null,
     items: orderItems,
     shippingFee,
