@@ -45,7 +45,7 @@ Used for lightweight client-only portals and interactive experiments (`not_found
 - **`packages/api-client` (`@niwa/api-client`)** — Shared typed Fetch API client (`createApiClient`, `ApiError`, automatic 401 refresh-retry).
 - **`packages/media` (`@niwa/media`)** — Shared client-side image compression (`compressImage`) converting uploads to WebP before R2 storage.
 - **`packages/sqlite-wasm` (`@niwa/sqlite-wasm`)** — Browser-side SQLite WASM wrapper for local-first experiments (used in `apps/labs`).
-- **`packages/toko` (`@niwa/toko`)** — Pure TypeScript functional DDD core for Toko (`domain/{shared,products,promotions,preorder-batches,cart,orders}` + `application/` use cases), consumed by `apps/toko-api` via Drizzle repository adapters.
+- **`packages/toko` (`@niwa/toko`)** — Reference pure TypeScript functional DDD core for Toko (`domain/{shared,products,promotions,preorder-batches,cart,orders,shipping}` + one-file-per-use-case `application/`), consumed by `apps/toko-api` via Drizzle repository adapters.
 - **`packages/ui` (`@niwa/ui`)** — Shared design tokens and React 19 UI library (consumed as source TypeScript):
   - `@niwa/ui/styles/tokens.css` & `@niwa/ui/tokens` — Calm botanical design tokens & brand themes
   - `@niwa/ui/components` — Lightweight, zero-Radix core primitives (`Button`, `Card`, `DataTable`, `BottomNav`, `PageHeader`, `Spinner`, `ColorSchemeToggle`, etc.)
@@ -84,9 +84,10 @@ pnpm deploy:<app>     # Deploy individual apps via Wrangler / OpenNext
 
 ### Per-App Commands
 
-- **Next.js apps (`web`, `open-po-webapp`, `pustaka-web`)**: `pnpm dev`, `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm preview`, `pnpm deploy`
+- **Next.js apps (`web`, `pustaka-web`, `blog-web`, `toko-web`)**: `pnpm dev`, `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm preview`, `pnpm deploy`
 - **Vite SPA apps (`auth-web`, `labs`)**: `pnpm dev`, `pnpm build`, `pnpm typecheck`, `pnpm preview`, `pnpm deploy` (`pnpm lint` in `labs`)
-- **Backend APIs (`auth-api`, `open-po-api`, `pustaka-api`, `web-api`)**: `pnpm dev`, `pnpm typecheck`, `pnpm deploy`, `pnpm db:generate`, `pnpm db:migrate:local`, `pnpm db:migrate:remote`
+- **Backend APIs (`auth-api`, `pustaka-api`, `blog-api`, `toko-api`, `web-api`)**: `pnpm dev`, `pnpm typecheck`, `pnpm deploy`, `pnpm db:generate`, `pnpm db:migrate:local`, `pnpm db:migrate:remote`
+- **DDD Domain Packages (`packages/toko`)**: `pnpm --filter @niwa/toko test`, `pnpm --filter @niwa/toko typecheck`
 
 ---
 
@@ -111,9 +112,25 @@ pnpm deploy:<app>     # Deploy individual apps via Wrangler / OpenNext
      - **Dependency Injection**: Instantiate Drizzle per request via `middlewares/db.ts` and wire repos/services lazily inside per-route factory helpers (`getXService(c)`).
      - **D1 Migrations & Atomicity**: Define tables in `src/db/schema.ts`, generate migrations with `pnpm db:generate` (never hand-edit SQL), and use `db.batch([...])` instead of `db.transaction(...)`.
      - **Detailed Guide & Templates**: Activate the **`niwa-api-architecture`** skill (`.agents/skills/niwa-api-architecture/SKILL.md`) before reading, adding, or refactoring any `apps/*-api` service.
-5. **CI/CD (`.github/workflows/deploy.yml`)**:
+5. **Domain-Driven Design (DDD) Standard for New Features (`packages/<product>`)**:
+   - Whenever adding new business logic or a new product feature with domain invariants, state machines, or multi-step write workflows, **implement the business logic using functional DDD in `packages/<product>/`** (`packages/toko` is the canonical reference implementation):
+     - **Pure Domain Layer (`domain/<context>/`)**: Zero Hono, Drizzle, Zod, or Cloudflare imports. Organize each bounded context by DDD building block:
+       - `entities/` — Aggregate Roots & Child Entities (`readonly` interfaces + `Object.freeze(...)` + pure behavior functions). All mutations to child entities must go through the Aggregate Root.
+       - `value-objects/` — Immutable, identity-less values with validation invariants and value equality (shared VOs like `Money` and `DateWindow` live in `domain/shared/value-objects/`).
+       - `repositories/` — Repository Port interfaces speaking strictly in Domain Entities (`findById`, `save`, `deleteById`).
+       - `errors.ts` — Typed domain error classes with explicit error codes (never HTTP status codes).
+       - `index.ts` — Public barrel encapsulating aggregate internals (do not export child-entity mutators directly).
+     - **Cross-Aggregate Rule**: Aggregates must reference other Aggregates **by ID only** (e.g., `CartItem` holds `productId`/`variantId`, `Shipment` holds `orderId`), never by embedding another Aggregate object.
+     - **Application Layer (`application/<context>/<use-case>.ts`)**: One file per write use case (`Command`, `Deps`, `Result`, `execute<UseCase>()`). Keep use cases thin: **Load → Call Domain → Save**. Never trust client-sent prices/stock in Commands.
+     - **Infrastructure & Adapters (`apps/<product>-api/src/`)**:
+       - Implement Domain Repository Ports in `src/adapters/*-repository.ts` (use a Staging Unit-of-Work adapter when multiple tables must commit atomically via D1 `db.batch([...])`).
+       - Translate Domain & Application errors to HTTP `AppError`s in `src/errors/map-domain-error.ts`.
+       - **CQRS-Lite**: Keep read-only catalog listings, search hydration, and analytics reports as direct Drizzle queries in `apps/<product>-api` rather than hydrating Aggregates for reads.
+       - **Path-Mirrored Routes (`src/routes/`)**: Mirror the URL path hierarchy in directories (using `[param]` folders for dynamic path segments, e.g., `routes/admin/stores/[storeId]/promotions.ts`), mounting nested Hono sub-routers with `.route(...)`.
+     - **Mandatory Domain Unit Tests (`packages/<product>/tests/*.test.ts`)**: Every new domain aggregate or application use case must include fast in-memory unit tests run via `node --test packages/<product>/tests/*.test.ts` (zero DB/network required).
+6. **CI/CD (`.github/workflows/deploy.yml`)**:
    - When adding a new shared package or wiring an existing one into an app, update the `dorny/paths-filter` rules in `.github/workflows/deploy.yml` so changes to shared packages trigger dependent app deployments.
-6. **Workspace Skills (`.agents/skills/`)**:
+7. **Workspace Skills (`.agents/skills/`)**:
    - **`niwa-api-architecture`** (`.agents/skills/niwa-api-architecture/SKILL.md`) — Layered Hono + Drizzle + D1 backend architecture.
    - **`niwa-ui-design-system`** (`.agents/skills/niwa-ui-design-system/SKILL.md`) — `@niwa/ui` layers (`templates`, `components`, `patterns`, `primitives`, `tokens`), Tailwind CSS v4, brand themes, and `apps/labs` showcase conventions.
    - **`niwa-create-ui-component`** (`.agents/skills/niwa-create-ui-component/SKILL.md`) — Step-by-step workflow and templates for building new shared or app-local UI components using `@niwa/ui` tokens, semantic variants, Lucide icons, docs registration, and quality gates.
