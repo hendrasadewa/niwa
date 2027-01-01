@@ -1,4 +1,17 @@
+import {
+  executeCreateBookshelf,
+  executeDeleteBookshelf,
+  executeUpdateBookshelf,
+} from "@niwa/pustaka/application";
+import {
+  createDrizzleBookshelfRepository,
+  createDrizzleLibraryMemberRepository,
+  createDrizzleLibraryRepository,
+  pustakaClock,
+  pustakaIds,
+} from "../adapters/pustaka-repositories";
 import { LibraryErrors } from "../errors/library";
+import { mapPustakaDomainError } from "../errors/map-domain-error";
 import type {
   BookshelfRecord,
   BookshelfRepo,
@@ -20,8 +33,13 @@ export function createBookshelfService({
   libraryMemberRepo,
 }: BookshelfServiceDeps) {
   const access = createLibraryAccess({ libraryRepo, libraryMemberRepo });
+  const domainLibraryRepo = createDrizzleLibraryRepository(libraryRepo);
+  const domainMemberRepo =
+    createDrizzleLibraryMemberRepository(libraryMemberRepo);
+  const domainBookshelfRepo = createDrizzleBookshelfRepository(bookshelfRepo);
 
   return {
+    // CQRS-Lite direct read
     async listBookshelves(
       actor: AuthUser | null,
       filters: { libraryId?: string } = {}
@@ -43,6 +61,7 @@ export function createBookshelfService({
       });
     },
 
+    // CQRS-Lite direct read
     async getBookshelf(
       id: string,
       actor: AuthUser | null
@@ -63,72 +82,86 @@ export function createBookshelfService({
 
     async createBookshelf(
       libraryId: string,
-      input: {
-        name: string;
-        location: string;
-      },
+      input: { name: string; location: string },
       actor: AuthUser
     ): Promise<BookshelfRecord> {
-      const library = await access.assertLibraryOwnerById(libraryId, actor.id);
+      try {
+        const shelf = await executeCreateBookshelf(
+          {
+            libraryId,
+            name: input.name,
+            location: input.location,
+            actorId: actor.id,
+          },
+          {
+            libraryRepo: domainLibraryRepo,
+            memberRepo: domainMemberRepo,
+            bookshelfRepo: domainBookshelfRepo,
+            ids: pustakaIds,
+            clock: pustakaClock,
+          }
+        );
 
-      return bookshelfRepo.create({
-        id: crypto.randomUUID(),
-        library_id: library.id,
-        name: input.name,
-        location: input.location,
-        created_at: Math.floor(Date.now() / 1000),
-      });
+        return {
+          id: shelf.id,
+          library_id: shelf.libraryId,
+          name: shelf.name,
+          location: shelf.location,
+          created_at: shelf.createdAt,
+        };
+      } catch (err) {
+        mapPustakaDomainError(err);
+      }
     },
 
     async updateBookshelf(
       id: string,
-      updates: {
-        name?: string;
-        location?: string;
-      },
+      updates: { name?: string; location?: string },
       actor: AuthUser
     ): Promise<BookshelfRecord> {
-      const existing = await bookshelfRepo.findById(id);
-      if (!existing) {
-        throw LibraryErrors.bookshelfNotFound();
+      try {
+        const shelf = await executeUpdateBookshelf(
+          {
+            bookshelfId: id,
+            name: updates.name,
+            location: updates.location,
+            actorId: actor.id,
+          },
+          {
+            libraryRepo: domainLibraryRepo,
+            memberRepo: domainMemberRepo,
+            bookshelfRepo: domainBookshelfRepo,
+          }
+        );
+
+        return {
+          id: shelf.id,
+          library_id: shelf.libraryId,
+          name: shelf.name,
+          location: shelf.location,
+          created_at: shelf.createdAt,
+        };
+      } catch (err) {
+        mapPustakaDomainError(err);
       }
-
-      await access.assertLibraryOwnerById(
-        existing.library_id,
-        actor.id,
-        () => LibraryErrors.bookshelfNotFound()
-      );
-
-      const updatedFields = {
-        name: updates.name ?? existing.name,
-        location: updates.location ?? existing.location,
-      };
-
-      await bookshelfRepo.update(existing.id, updatedFields);
-
-      return {
-        ...existing,
-        ...updatedFields,
-      };
     },
 
     async deleteBookshelf(
       id: string,
       actor: AuthUser
     ): Promise<{ id: string }> {
-      const existing = await bookshelfRepo.findById(id);
-      if (!existing) {
-        throw LibraryErrors.bookshelfNotFound();
+      try {
+        return await executeDeleteBookshelf(
+          { bookshelfId: id, actorId: actor.id },
+          {
+            libraryRepo: domainLibraryRepo,
+            memberRepo: domainMemberRepo,
+            bookshelfRepo: domainBookshelfRepo,
+          }
+        );
+      } catch (err) {
+        mapPustakaDomainError(err);
       }
-
-      await access.assertLibraryOwnerById(
-        existing.library_id,
-        actor.id,
-        () => LibraryErrors.bookshelfNotFound()
-      );
-
-      await bookshelfRepo.deleteById(existing.id);
-      return { id: existing.id };
     },
   };
 }

@@ -6,13 +6,13 @@ import { buildClearSessionCookie } from "../../utils/cookie";
 import { validate } from "../../validators";
 import {
   changePasswordSchema,
-  passkeyIdParamSchema,
   passkeyRegisterVerifySchema,
-  renamePasskeySchema,
   updateUserSchema,
 } from "../../validators/auth";
-import { appIdParamSchema, sessionIdParamSchema } from "../../validators/sso";
 import { getAccountService, getPasskeyService } from "../services";
+import { accountAppByIdRoutes } from "./apps/[appId]";
+import { accountPasskeyByIdRoutes } from "./passkeys/[id]";
+import { accountSessionByIdRoutes } from "./sessions/[id]";
 
 export const accountRoutes = new Hono<AppEnv>()
   // Protect mutating routes against CSRF and require an active session or ES256 JWT
@@ -70,36 +70,14 @@ export const accountRoutes = new Hono<AppEnv>()
       revoked_sessions: revokedCount,
     });
   })
-  // DELETE /api/v1/account/sessions/:id
-  .delete(
-    "/sessions/:id",
-    validate("param", sessionIdParamSchema),
-    async (c) => {
-      const user = c.get("user")!;
-      const currentSession = c.get("idpSession");
-      const { id } = c.req.valid("param");
-      await getAccountService(c).revokeSession(user.id, id);
-
-      if (currentSession && currentSession.id === id) {
-        c.header("Set-Cookie", buildClearSessionCookie(c.req.url));
-      }
-
-      return c.json({ message: "Session revoked" });
-    }
-  )
+  .route("/sessions/:id", accountSessionByIdRoutes)
   // GET /api/v1/account/apps
   .get("/apps", async (c) => {
     const user = c.get("user")!;
     const apps = await getAccountService(c).listConnectedApps(user.id);
     return c.json({ apps });
   })
-  // DELETE /api/v1/account/apps/:appId
-  .delete("/apps/:appId", validate("param", appIdParamSchema), async (c) => {
-    const user = c.get("user")!;
-    const { appId } = c.req.valid("param");
-    await getAccountService(c).revokeAppConsent(user.id, appId);
-    return c.json({ message: "App consent revoked", app_id: appId });
-  })
+  .route("/apps/:appId", accountAppByIdRoutes)
   // GET /api/v1/account/passkeys
   .get("/passkeys", async (c) => {
     const user = c.get("user")!;
@@ -128,34 +106,4 @@ export const accountRoutes = new Hono<AppEnv>()
       return c.json(result, 201);
     }
   )
-  // PATCH /api/v1/account/passkeys/:id
-  .patch(
-    "/passkeys/:id",
-    validate("param", passkeyIdParamSchema),
-    validate("json", renamePasskeySchema),
-    async (c) => {
-      const user = c.get("user")!;
-      const { id } = c.req.valid("param");
-      const { name } = c.req.valid("json");
-      const result = await getPasskeyService(c).renamePasskey({
-        userId: user.id,
-        passkeyId: id,
-        name,
-      });
-      return c.json(result);
-    }
-  )
-  // DELETE /api/v1/account/passkeys/:id
-  .delete(
-    "/passkeys/:id",
-    validate("param", passkeyIdParamSchema),
-    async (c) => {
-      const user = c.get("user")!;
-      const { id } = c.req.valid("param");
-      await getPasskeyService(c).deletePasskey({
-        userId: user.id,
-        passkeyId: id,
-      });
-      return c.json({ message: "Passkey removed" });
-    }
-  );
+  .route("/passkeys/:id", accountPasskeyByIdRoutes);

@@ -1,5 +1,23 @@
+import {
+  executeCreateLibraryInvite,
+  executeJoinByInvite,
+  executeRevokeLibraryInvite,
+} from "@niwa/pustaka/application";
+import {
+  createLibraryInvite,
+  evaluateInviteState,
+} from "@niwa/pustaka/domain/libraries";
 import type { LibraryVisibility } from "@niwa/pustaka-validators";
+import {
+  createDrizzleLibraryInviteRepository,
+  createDrizzleLibraryMemberRepository,
+  createDrizzleLibraryRepository,
+  pustakaClock,
+  pustakaCodes,
+  pustakaIds,
+} from "../adapters/pustaka-repositories";
 import { LibraryErrors } from "../errors/library";
+import { mapPustakaDomainError } from "../errors/map-domain-error";
 import type { LibraryRepo } from "../repositories/libraries";
 import type {
   LibraryInviteRecord,
@@ -11,7 +29,6 @@ import type {
 } from "../repositories/library-members";
 import type { AuthUser } from "../types/auth";
 import type { InvitePreviewResponse } from "../types/library";
-import { generateInviteCode } from "../utils/library";
 import { createLibraryAccess } from "./library-access";
 
 export type LibraryInviteServiceDeps = {
@@ -26,21 +43,14 @@ export function createLibraryInviteService({
   libraryInviteRepo,
 }: LibraryInviteServiceDeps) {
   const access = createLibraryAccess({ libraryRepo, libraryMemberRepo });
-
-  function evaluateInviteState(invite: LibraryInviteRecord, now: number) {
-    if (invite.revoked_at !== null) {
-      return { active: false as const, reason: "revoked" as const };
-    }
-    if (invite.expires_at !== null && invite.expires_at <= now) {
-      return { active: false as const, reason: "expired" as const };
-    }
-    if (invite.max_uses !== null && invite.uses_count >= invite.max_uses) {
-      return { active: false as const, reason: "max_uses" as const };
-    }
-    return { active: true as const, reason: null };
-  }
+  const domainLibraryRepo = createDrizzleLibraryRepository(libraryRepo);
+  const domainMemberRepo =
+    createDrizzleLibraryMemberRepository(libraryMemberRepo);
+  const domainInviteRepo =
+    createDrizzleLibraryInviteRepository(libraryInviteRepo);
 
   return {
+    // CQRS-Lite direct read
     async listInvites(
       libraryId: string,
       actor: AuthUser
@@ -57,24 +67,38 @@ export function createLibraryInviteService({
       },
       actor: AuthUser
     ): Promise<LibraryInviteRecord> {
-      const library = await access.assertLibraryOwnerById(libraryId, actor.id);
-      const now = Math.floor(Date.now() / 1000);
-      const expiresAt =
-        input.expires_in_hours !== undefined && input.expires_in_hours !== null
-          ? now + input.expires_in_hours * 3600
-          : null;
+      try {
+        const inv = await executeCreateLibraryInvite(
+          {
+            libraryId,
+            actorId: actor.id,
+            maxUses: input.max_uses,
+            expiresInHours: input.expires_in_hours,
+          },
+          {
+            libraryRepo: domainLibraryRepo,
+            memberRepo: domainMemberRepo,
+            inviteRepo: domainInviteRepo,
+            codes: pustakaCodes,
+            ids: pustakaIds,
+            clock: pustakaClock,
+          }
+        );
 
-      return libraryInviteRepo.create({
-        id: crypto.randomUUID(),
-        library_id: library.id,
-        code: generateInviteCode(12),
-        created_by: actor.id,
-        max_uses: input.max_uses ?? null,
-        uses_count: 0,
-        expires_at: expiresAt,
-        revoked_at: null,
-        created_at: now,
-      });
+        return {
+          id: inv.id,
+          library_id: inv.libraryId,
+          code: inv.code,
+          created_by: inv.createdBy,
+          max_uses: inv.maxUses,
+          uses_count: inv.usesCount,
+          expires_at: inv.expiresAt,
+          revoked_at: inv.revokedAt,
+          created_at: inv.createdAt,
+        };
+      } catch (err) {
+        mapPustakaDomainError(err);
+      }
     },
 
     async revokeInvite(
@@ -82,19 +106,22 @@ export function createLibraryInviteService({
       inviteId: string,
       actor: AuthUser
     ): Promise<{ id: string }> {
-      const library = await access.assertLibraryOwnerById(libraryId, actor.id);
-      const invite = await libraryInviteRepo.findById(inviteId);
-      if (!invite || invite.library_id !== library.id) {
-        throw LibraryErrors.inviteNotFound();
+      try {
+        return await executeRevokeLibraryInvite(
+          { libraryId, inviteId, actorId: actor.id },
+          {
+            libraryRepo: domainLibraryRepo,
+            memberRepo: domainMemberRepo,
+            inviteRepo: domainInviteRepo,
+            clock: pustakaClock,
+          }
+        );
+      } catch (err) {
+        mapPustakaDomainError(err);
       }
-
-      if (invite.revoked_at === null) {
-        await libraryInviteRepo.revoke(invite.id, Math.floor(Date.now() / 1000));
-      }
-
-      return { id: invite.id };
     },
 
+    // CQRS-Lite direct read
     async previewInvite(code: string): Promise<InvitePreviewResponse> {
       const invite = await libraryInviteRepo.findByCode(code);
       if (!invite) {
@@ -106,7 +133,20 @@ export function createLibraryInviteService({
         throw LibraryErrors.inviteNotFound();
       }
 
-      const state = evaluateInviteState(invite, Math.floor(Date.now() / 1000));
+      const state = evaluateInviteState(
+        createLibraryInvite({
+          id: invite.id,
+          libraryId: invite.library_id,
+          code: invite.code,
+          createdBy: invite.created_by,
+          maxUses: invite.max_uses,
+          usesCount: invite.uses_count,
+          expiresAt: invite.expires_at,
+          revokedAt: invite.revoked_at,
+          createdAt: invite.created_at,
+        }),
+        pustakaClock.nowSeconds()
+      );
 
       return {
         code: invite.code,
@@ -129,55 +169,35 @@ export function createLibraryInviteService({
       code: string,
       actor: AuthUser
     ): Promise<{ library_id: string; membership: LibraryMemberRecord }> {
-      const invite = await libraryInviteRepo.findByCode(code);
-      if (!invite) {
-        throw LibraryErrors.inviteNotFound();
-      }
-
-      const library = await libraryRepo.findById(invite.library_id);
-      if (!library) {
-        throw LibraryErrors.inviteNotFound();
-      }
-
-      const now = Math.floor(Date.now() / 1000);
-      const state = evaluateInviteState(invite, now);
-      if (!state.active) {
-        if (state.reason === "revoked") throw LibraryErrors.inviteRevoked();
-        if (state.reason === "expired") throw LibraryErrors.inviteExpired();
-        throw LibraryErrors.inviteMaxUsesReached();
-      }
-
-      if (library.owner_id === actor.id) {
-        throw LibraryErrors.alreadyLibraryMember(
-          "You already own this library"
+      try {
+        const res = await executeJoinByInvite(
+          {
+            code,
+            actorId: actor.id,
+            actorUsername: actor.username,
+          },
+          {
+            libraryRepo: domainLibraryRepo,
+            memberRepo: domainMemberRepo,
+            inviteRepo: domainInviteRepo,
+            ids: pustakaIds,
+            clock: pustakaClock,
+          }
         );
+
+        return {
+          library_id: res.libraryId,
+          membership: {
+            id: res.membership.id,
+            library_id: res.membership.libraryId,
+            user_id: res.membership.userId,
+            username: res.membership.username,
+            joined_at: res.membership.joinedAt,
+          },
+        };
+      } catch (err) {
+        mapPustakaDomainError(err);
       }
-
-      const existingMember = await libraryMemberRepo.findByLibraryAndUser(
-        library.id,
-        actor.id
-      );
-      if (existingMember) {
-        throw LibraryErrors.alreadyLibraryMember();
-      }
-
-      const membership: LibraryMemberRecord = {
-        id: crypto.randomUUID(),
-        library_id: library.id,
-        user_id: actor.id,
-        username: actor.username,
-        joined_at: now,
-      };
-
-      await libraryInviteRepo.acceptInviteAtomic({
-        inviteId: invite.id,
-        member: membership,
-      });
-
-      return {
-        library_id: library.id,
-        membership,
-      };
     },
   };
 }

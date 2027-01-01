@@ -25,6 +25,7 @@
     "@hono/zod-validator": "catalog:",
     "@niwa/api-core": "workspace:*",
     "@niwa/auth": "workspace:*",
+    "@niwa/blog": "workspace:*",
     "@niwa/blog-validators": "workspace:*",
     "drizzle-orm": "catalog:",
     "hono": "catalog:",

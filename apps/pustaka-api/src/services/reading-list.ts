@@ -1,4 +1,16 @@
-import { LibraryErrors } from "../errors/library";
+import {
+  executeAddToReadingList,
+  executeUpdateReadingListStatus,
+} from "@niwa/pustaka/application";
+import {
+  createDrizzleBookRepository,
+  createDrizzleLibraryMemberRepository,
+  createDrizzleLibraryRepository,
+  createDrizzleReadingListRepository,
+  pustakaClock,
+  pustakaIds,
+} from "../adapters/pustaka-repositories";
+import { mapPustakaDomainError } from "../errors/map-domain-error";
 import type { BookRepo } from "../repositories/books";
 import type { LibraryRepo } from "../repositories/libraries";
 import type { LibraryMemberRepo } from "../repositories/library-members";
@@ -23,8 +35,15 @@ export function createReadingListService({
   libraryMemberRepo,
 }: ReadingListServiceDeps) {
   const access = createLibraryAccess({ libraryRepo, libraryMemberRepo });
+  const domainBookRepo = createDrizzleBookRepository(bookRepo);
+  const domainReadingListRepo =
+    createDrizzleReadingListRepository(readingListRepo);
+  const domainLibraryRepo = createDrizzleLibraryRepository(libraryRepo);
+  const domainMemberRepo =
+    createDrizzleLibraryMemberRepository(libraryMemberRepo);
 
   return {
+    // CQRS-Lite direct read
     async listForUser(userId: string): Promise<ReadingListWithBook[]> {
       const memberLibraryIds = await access.getMemberLibraryIds(userId);
       return readingListRepo.listByUserWithBook(userId, memberLibraryIds);
@@ -35,32 +54,25 @@ export function createReadingListService({
       bookId: string;
       status: string;
     }): Promise<ReadingListRecord> {
-      const book = await bookRepo.findById(input.bookId);
-      if (!book) {
-        throw LibraryErrors.bookNotFound();
+      try {
+        const item = await executeAddToReadingList(input, {
+          bookRepo: domainBookRepo,
+          readingListRepo: domainReadingListRepo,
+          libraryRepo: domainLibraryRepo,
+          memberRepo: domainMemberRepo,
+          ids: pustakaIds,
+          clock: pustakaClock,
+        });
+        return {
+          id: item.id,
+          user_id: item.userId,
+          book_id: item.bookId,
+          status: item.status,
+          updated_at: item.updatedAt,
+        };
+      } catch (err) {
+        mapPustakaDomainError(err);
       }
-
-      await access.assertCanViewLibraryById(
-        book.library_id,
-        input.userId,
-        () => LibraryErrors.bookNotFound()
-      );
-
-      const existing = await readingListRepo.findByUserAndBook(
-        input.userId,
-        input.bookId
-      );
-      if (existing) {
-        throw LibraryErrors.readingListAlreadyExists();
-      }
-
-      return readingListRepo.create({
-        id: crypto.randomUUID(),
-        user_id: input.userId,
-        book_id: input.bookId,
-        status: input.status,
-        updated_at: Math.floor(Date.now() / 1000),
-      });
     },
 
     async updateStatus(input: {
@@ -68,33 +80,24 @@ export function createReadingListService({
       bookId: string;
       status: string;
     }): Promise<ReadingListRecord> {
-      const book = await bookRepo.findById(input.bookId);
-      if (!book) {
-        throw LibraryErrors.bookNotFound();
+      try {
+        const item = await executeUpdateReadingListStatus(input, {
+          bookRepo: domainBookRepo,
+          readingListRepo: domainReadingListRepo,
+          libraryRepo: domainLibraryRepo,
+          memberRepo: domainMemberRepo,
+          clock: pustakaClock,
+        });
+        return {
+          id: item.id,
+          user_id: item.userId,
+          book_id: item.bookId,
+          status: item.status,
+          updated_at: item.updatedAt,
+        };
+      } catch (err) {
+        mapPustakaDomainError(err);
       }
-
-      await access.assertCanViewLibraryById(
-        book.library_id,
-        input.userId,
-        () => LibraryErrors.bookNotFound()
-      );
-
-      const existing = await readingListRepo.findByUserAndBook(
-        input.userId,
-        input.bookId
-      );
-      if (!existing) {
-        throw LibraryErrors.readingListItemNotFound();
-      }
-
-      const updatedAt = Math.floor(Date.now() / 1000);
-      await readingListRepo.updateStatus(existing.id, input.status, updatedAt);
-
-      return {
-        ...existing,
-        status: input.status,
-        updated_at: updatedAt,
-      };
     },
   };
 }

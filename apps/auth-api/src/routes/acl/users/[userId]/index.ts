@@ -1,31 +1,24 @@
 import { Hono } from "hono";
-import type { AppEnv } from "../../types/env";
-import { validate } from "../../validators";
+import type { AppEnv } from "../../../../types/env";
+import { validate } from "../../../../validators";
 import {
-  aclUsersQuerySchema,
   setUserAppRolesSchema,
   updateUserStatusSchema,
   userIdParamSchema,
   userRoleMutationSchema,
-} from "../../validators/acl";
-import { getUserService } from "../services";
+} from "../../../../validators/acl";
+import { getUserService } from "../../../services";
 
-export const aclUsersRoutes = new Hono<AppEnv>()
-  // GET /api/v1/acl/users
-  .get("/", validate("query", aclUsersQuerySchema), async (c) => {
-    const query = c.req.valid("query");
-    const result = await getUserService(c).listUsers(query);
-    return c.json(result);
-  })
+export const aclUserByIdRoutes = new Hono<AppEnv>()
   // GET /api/v1/acl/users/:userId
-  .get("/:userId", validate("param", userIdParamSchema), async (c) => {
+  .get("/", validate("param", userIdParamSchema), async (c) => {
     const { userId } = c.req.valid("param");
     const user = await getUserService(c).getUser(userId);
     return c.json({ user });
   })
   // PATCH /api/v1/acl/users/:userId/status
   .patch(
-    "/:userId/status",
+    "/status",
     validate("param", userIdParamSchema),
     validate("json", updateUserStatusSchema),
     async (c) => {
@@ -42,7 +35,7 @@ export const aclUsersRoutes = new Hono<AppEnv>()
   )
   // POST /api/v1/acl/users/:userId/roles
   .post(
-    "/:userId/roles",
+    "/roles",
     validate("param", userIdParamSchema),
     validate("json", userRoleMutationSchema),
     async (c) => {
@@ -54,7 +47,7 @@ export const aclUsersRoutes = new Hono<AppEnv>()
   )
   // DELETE /api/v1/acl/users/:userId/roles
   .delete(
-    "/:userId/roles",
+    "/roles",
     validate("param", userIdParamSchema),
     validate("json", userRoleMutationSchema),
     async (c) => {
@@ -72,7 +65,7 @@ export const aclUsersRoutes = new Hono<AppEnv>()
   )
   // PUT /api/v1/acl/users/:userId/roles
   .put(
-    "/:userId/roles",
+    "/roles",
     validate("param", userIdParamSchema),
     validate("json", setUserAppRolesSchema),
     async (c) => {

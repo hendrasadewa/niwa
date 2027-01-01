@@ -1,13 +1,25 @@
+import {
+  executeCreateDraft,
+  executeDeleteDraft,
+  executeUpdateDraft,
+} from "@niwa/blog/application";
+import type { Draft } from "@niwa/blog/domain/drafts";
 import type {
   CreateDraftInput,
   DraftDto,
   UpdateDraftInput,
 } from "@niwa/blog-validators";
+import {
+  blogClock,
+  blogIds,
+  createDrizzleDraftRepository,
+  createMediaStorageAdapter,
+} from "../adapters/draft-repository";
 import type { DraftRow } from "../db/schema";
 import { BlogErrors } from "../errors/blog";
+import { mapBlogDomainError } from "../errors/map-domain-error";
 import type { DraftRepo } from "../repositories/drafts";
 import type { MediaStorageRepo } from "../repositories/media-storage";
-import { slugify } from "../utils/markdown";
 import { buildMediaPublicUrl } from "./media";
 
 export interface DraftServiceDeps {
@@ -47,17 +59,42 @@ function mapDraftRow(row: DraftRow, apiPublicUrl: string): DraftDto {
   };
 }
 
+function mapDomainDraft(draft: Draft, apiPublicUrl: string): DraftDto {
+  return {
+    id: draft.id,
+    authorId: draft.authorId,
+    title: draft.title,
+    slug: draft.slug,
+    description: draft.description,
+    markdown: draft.markdown,
+    tags: [...draft.tags],
+    coverImageKey: draft.coverImageKey,
+    coverImageUrl: draft.coverImageKey
+      ? buildMediaPublicUrl(apiPublicUrl, draft.coverImageKey)
+      : null,
+    bskyTeaser: draft.bskyTeaser,
+    crosspostToBsky: draft.crosspostToBsky,
+    createdAt: draft.createdAt,
+    updatedAt: draft.updatedAt,
+  };
+}
+
 export function createDraftService({
   draftRepo,
   mediaStorageRepo,
   apiPublicUrl,
 }: DraftServiceDeps) {
+  const domainDraftRepo = createDrizzleDraftRepository(draftRepo);
+  const mediaStorage = createMediaStorageAdapter(mediaStorageRepo);
+
   return {
+    // CQRS-Lite direct read
     async listDrafts(authorId: string): Promise<DraftDto[]> {
       const rows = await draftRepo.listByAuthor(authorId);
       return rows.map((row) => mapDraftRow(row, apiPublicUrl));
     },
 
+    // CQRS-Lite direct read
     async getDraft(id: string): Promise<DraftDto> {
       const row = await draftRepo.findById(id);
       if (!row) {
@@ -70,93 +107,52 @@ export function createDraftService({
       authorId: string,
       input: CreateDraftInput
     ): Promise<DraftDto> {
-      const now = Math.floor(Date.now() / 1000);
-      const baseSlug = input.slug || slugify(input.title || "untitled");
-      const existingSlug = await draftRepo.findBySlug(baseSlug);
-      const slug = existingSlug
-        ? `${baseSlug}-${Date.now().toString(36)}`
-        : baseSlug;
-
-      const created = await draftRepo.create({
-        id: crypto.randomUUID(),
-        author_id: authorId,
-        title: input.title ?? "",
-        slug,
-        description: input.description ?? "",
-        markdown: input.markdown ?? "",
-        tags_json: JSON.stringify(input.tags ?? []),
-        cover_image_key: input.coverImageKey ?? null,
-        bsky_teaser: input.bskyTeaser ?? "",
-        crosspost_to_bsky: input.crosspostToBsky ?? true,
-        created_at: now,
-        updated_at: now,
-      });
-
-      return mapDraftRow(created, apiPublicUrl);
+      try {
+        const draft = await executeCreateDraft(
+          { authorId, ...input },
+          {
+            draftRepo: domainDraftRepo,
+            ids: blogIds,
+            clock: blogClock,
+          }
+        );
+        return mapDomainDraft(draft, apiPublicUrl);
+      } catch (err) {
+        mapBlogDomainError(err);
+      }
     },
 
     async updateDraft(
       id: string,
       input: UpdateDraftInput
     ): Promise<DraftDto> {
-      const existing = await draftRepo.findById(id);
-      if (!existing) {
-        throw BlogErrors.draftNotFound();
+      try {
+        const draft = await executeUpdateDraft(
+          { id, ...input },
+          {
+            draftRepo: domainDraftRepo,
+            mediaStorage,
+            clock: blogClock,
+          }
+        );
+        return mapDomainDraft(draft, apiPublicUrl);
+      } catch (err) {
+        mapBlogDomainError(err);
       }
-
-      if (input.slug && input.slug !== existing.slug) {
-        const conflict = await draftRepo.findBySlug(input.slug, id);
-        if (conflict) {
-          throw BlogErrors.slugAlreadyExists(input.slug);
-        }
-      }
-
-      if (
-        input.coverImageKey !== undefined &&
-        existing.cover_image_key &&
-        existing.cover_image_key !== input.coverImageKey
-      ) {
-        await mediaStorageRepo.deleteObject(existing.cover_image_key);
-      }
-
-      const updated = await draftRepo.update(id, {
-        ...(input.title !== undefined ? { title: input.title } : {}),
-        ...(input.slug !== undefined ? { slug: input.slug } : {}),
-        ...(input.description !== undefined
-          ? { description: input.description }
-          : {}),
-        ...(input.markdown !== undefined ? { markdown: input.markdown } : {}),
-        ...(input.tags !== undefined
-          ? { tags_json: JSON.stringify(input.tags) }
-          : {}),
-        ...(input.coverImageKey !== undefined
-          ? { cover_image_key: input.coverImageKey }
-          : {}),
-        ...(input.bskyTeaser !== undefined
-          ? { bsky_teaser: input.bskyTeaser }
-          : {}),
-        ...(input.crosspostToBsky !== undefined
-          ? { crosspost_to_bsky: input.crosspostToBsky }
-          : {}),
-        updated_at: Math.floor(Date.now() / 1000),
-      });
-
-      if (!updated) {
-        throw BlogErrors.draftNotFound();
-      }
-
-      return mapDraftRow(updated, apiPublicUrl);
     },
 
     async deleteDraft(id: string): Promise<void> {
-      const existing = await draftRepo.findById(id);
-      if (!existing) {
-        throw BlogErrors.draftNotFound();
+      try {
+        await executeDeleteDraft(
+          { id },
+          {
+            draftRepo: domainDraftRepo,
+            mediaStorage,
+          }
+        );
+      } catch (err) {
+        mapBlogDomainError(err);
       }
-      if (existing.cover_image_key) {
-        await mediaStorageRepo.deleteObject(existing.cover_image_key);
-      }
-      await draftRepo.delete(id);
     },
   };
 }

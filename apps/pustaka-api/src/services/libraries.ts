@@ -1,5 +1,23 @@
+import {
+  executeCreateLibrary,
+  executeDeleteLibrary,
+  executeLeaveLibrary,
+  executeRemoveMember,
+  executeTransferOwnership,
+  executeUpdateLibrary,
+} from "@niwa/pustaka/application";
+import type { Library } from "@niwa/pustaka/domain/libraries";
 import type { LibraryScope, LibraryVisibility } from "@niwa/pustaka-validators";
+import {
+  createDrizzleBookRepository,
+  createDrizzleLibraryMemberRepository,
+  createDrizzleLibraryRepository,
+  pustakaClock,
+  pustakaCodes,
+  pustakaIds,
+} from "../adapters/pustaka-repositories";
 import { LibraryErrors } from "../errors/library";
+import { mapPustakaDomainError } from "../errors/map-domain-error";
 import type { BookRepo } from "../repositories/books";
 import type { LibraryRecord, LibraryRepo } from "../repositories/libraries";
 import type {
@@ -8,7 +26,6 @@ import type {
 } from "../repositories/library-members";
 import type { AuthUser } from "../types/auth";
 import type { LibraryRole, LibraryWithMeta } from "../types/library";
-import { generateShortSuffix, slugifyLibraryName } from "../utils/library";
 import { createLibraryAccess } from "./library-access";
 
 export type LibraryServiceDeps = {
@@ -39,40 +56,41 @@ function toLibraryWithMeta(
   };
 }
 
+function toLibraryWithMetaFromDomain(
+  lib: Library,
+  role: LibraryRole | null,
+  counts: { bookCount: number; bookshelfCount: number; memberCount: number }
+): LibraryWithMeta {
+  return {
+    id: lib.id,
+    name: lib.name,
+    slug: lib.slug,
+    description: lib.description,
+    owner_id: lib.ownerId,
+    owner_name: lib.ownerName,
+    visibility: lib.visibility,
+    created_at: lib.createdAt,
+    updated_at: lib.updatedAt,
+    role,
+    book_count: counts.bookCount,
+    bookshelf_count: counts.bookshelfCount,
+    member_count: counts.memberCount,
+  };
+}
+
 export function createLibraryService({
   libraryRepo,
   libraryMemberRepo,
   bookRepo,
 }: LibraryServiceDeps) {
   const access = createLibraryAccess({ libraryRepo, libraryMemberRepo });
-
-  async function resolveUniqueSlug(name: string, requestedSlug?: string) {
-    if (requestedSlug) {
-      const existing = await libraryRepo.findBySlug(requestedSlug);
-      if (existing) {
-        throw LibraryErrors.librarySlugConflict(requestedSlug);
-      }
-      return requestedSlug;
-    }
-
-    const base = slugifyLibraryName(name);
-    const existingBase = await libraryRepo.findBySlug(base);
-    if (!existingBase) {
-      return base;
-    }
-
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const candidate = `${base}-${generateShortSuffix(5)}`;
-      const existingCandidate = await libraryRepo.findBySlug(candidate);
-      if (!existingCandidate) {
-        return candidate;
-      }
-    }
-
-    return `${base}-${crypto.randomUUID().slice(0, 8)}`;
-  }
+  const domainLibraryRepo = createDrizzleLibraryRepository(libraryRepo);
+  const domainMemberRepo =
+    createDrizzleLibraryMemberRepository(libraryMemberRepo);
+  const domainBookRepo = createDrizzleBookRepository(bookRepo);
 
   return {
+    // CQRS-Lite direct read
     async listLibraries(
       actor: AuthUser | null,
       filters: { scope?: LibraryScope; search?: string }
@@ -89,7 +107,11 @@ export function createLibraryService({
         records = await libraryRepo.listPublic(filters.search);
       } else if (effectiveScope === "mine") {
         records = viewerId
-          ? await libraryRepo.listMine(viewerId, memberLibraryIds, filters.search)
+          ? await libraryRepo.listMine(
+              viewerId,
+              memberLibraryIds,
+              filters.search
+            )
           : [];
       } else {
         records = await libraryRepo.listAccessible(
@@ -119,6 +141,7 @@ export function createLibraryService({
       });
     },
 
+    // CQRS-Lite direct read
     async getLibrary(
       identifier: string,
       actor: AuthUser | null
@@ -146,26 +169,32 @@ export function createLibraryService({
       },
       actor: AuthUser
     ): Promise<LibraryWithMeta> {
-      const slug = await resolveUniqueSlug(input.name, input.slug);
-      const now = Math.floor(Date.now() / 1000);
+      try {
+        const created = await executeCreateLibrary(
+          {
+            name: input.name,
+            slug: input.slug,
+            description: input.description,
+            visibility: input.visibility,
+            actorId: actor.id,
+            actorUsername: actor.username,
+          },
+          {
+            libraryRepo: domainLibraryRepo,
+            codes: pustakaCodes,
+            ids: pustakaIds,
+            clock: pustakaClock,
+          }
+        );
 
-      const created = await libraryRepo.create({
-        id: crypto.randomUUID(),
-        name: input.name,
-        slug,
-        description: input.description ?? null,
-        owner_id: actor.id,
-        owner_name: actor.username,
-        visibility: input.visibility ?? "private",
-        created_at: now,
-        updated_at: now,
-      });
-
-      return toLibraryWithMeta(created, "owner", {
-        bookCount: 0,
-        bookshelfCount: 0,
-        memberCount: 0,
-      });
+        return toLibraryWithMetaFromDomain(created, "owner", {
+          bookCount: 0,
+          bookshelfCount: 0,
+          memberCount: 0,
+        });
+      } catch (err) {
+        mapPustakaDomainError(err);
+      }
     },
 
     async updateLibrary(
@@ -178,60 +207,48 @@ export function createLibraryService({
       },
       actor: AuthUser
     ): Promise<LibraryWithMeta> {
-      const existing = await access.assertLibraryOwnerById(libraryId, actor.id);
-
-      let nextSlug = existing.slug;
-      if (updates.slug && updates.slug !== existing.slug) {
-        const conflict = await libraryRepo.findBySlug(updates.slug);
-        if (conflict) {
-          throw LibraryErrors.librarySlugConflict(updates.slug);
-        }
-        nextSlug = updates.slug;
+      let updated: Library;
+      try {
+        updated = await executeUpdateLibrary(
+          {
+            libraryId,
+            actorId: actor.id,
+            ...updates,
+          },
+          {
+            libraryRepo: domainLibraryRepo,
+            memberRepo: domainMemberRepo,
+            clock: pustakaClock,
+          }
+        );
+      } catch (err) {
+        mapPustakaDomainError(err);
       }
 
-      const now = Math.floor(Date.now() / 1000);
-      const nextFields = {
-        name: updates.name ?? existing.name,
-        slug: nextSlug,
-        description:
-          updates.description !== undefined
-            ? updates.description
-            : existing.description,
-        visibility: updates.visibility ?? existing.visibility,
-        updated_at: now,
-      };
-
-      await libraryRepo.update(existing.id, nextFields);
-
-      const counts = await libraryRepo.getCountsByLibraryIds([existing.id]);
-
-      return toLibraryWithMeta(
-        {
-          ...existing,
-          ...nextFields,
-        },
-        "owner",
-        {
-          bookCount: counts.bookCounts.get(existing.id) ?? 0,
-          bookshelfCount: counts.bookshelfCounts.get(existing.id) ?? 0,
-          memberCount: counts.memberCounts.get(existing.id) ?? 0,
-        }
-      );
+      const counts = await libraryRepo.getCountsByLibraryIds([updated.id]);
+      return toLibraryWithMetaFromDomain(updated, "owner", {
+        bookCount: counts.bookCounts.get(updated.id) ?? 0,
+        bookshelfCount: counts.bookshelfCounts.get(updated.id) ?? 0,
+        memberCount: counts.memberCounts.get(updated.id) ?? 0,
+      });
     },
 
     async deleteLibrary(
       libraryId: string,
       actor: AuthUser
     ): Promise<{ id: string }> {
-      const existing = await access.assertLibraryOwnerById(libraryId, actor.id);
-
-      const bookCount = await bookRepo.countByLibrary(existing.id);
-      if (bookCount > 0) {
-        throw LibraryErrors.libraryNotEmpty(bookCount);
+      try {
+        return await executeDeleteLibrary(
+          { libraryId, actorId: actor.id },
+          {
+            libraryRepo: domainLibraryRepo,
+            memberRepo: domainMemberRepo,
+            bookRepo: domainBookRepo,
+          }
+        );
+      } catch (err) {
+        mapPustakaDomainError(err);
       }
-
-      await libraryRepo.deleteById(existing.id);
-      return { id: existing.id };
     },
 
     async transferOwnership(
@@ -239,51 +256,35 @@ export function createLibraryService({
       newOwnerId: string,
       actor: AuthUser
     ): Promise<LibraryWithMeta> {
-      const existing = await access.assertLibraryOwnerById(libraryId, actor.id);
-
-      if (newOwnerId === existing.owner_id) {
-        throw LibraryErrors.cannotTransferToSelf();
-      }
-
-      const targetMember = await libraryMemberRepo.findByLibraryAndUser(
-        existing.id,
-        newOwnerId
-      );
-      if (!targetMember) {
-        throw LibraryErrors.ownerNotMember(
-          "New owner must already be a member of this library"
+      let updated: Library;
+      try {
+        updated = await executeTransferOwnership(
+          {
+            libraryId,
+            newOwnerId,
+            actorId: actor.id,
+            actorUsername: actor.username,
+          },
+          {
+            libraryRepo: domainLibraryRepo,
+            memberRepo: domainMemberRepo,
+            ids: pustakaIds,
+            clock: pustakaClock,
+          }
         );
+      } catch (err) {
+        mapPustakaDomainError(err);
       }
 
-      const now = Math.floor(Date.now() / 1000);
-      await libraryRepo.transferOwnershipAtomic({
-        libraryId: existing.id,
-        previousOwnerId: existing.owner_id,
-        previousOwnerName: actor.username || existing.owner_name,
-        newOwnerId: targetMember.user_id,
-        newOwnerName: targetMember.username,
-        previousOwnerMemberId: crypto.randomUUID(),
-        now,
+      const counts = await libraryRepo.getCountsByLibraryIds([updated.id]);
+      return toLibraryWithMetaFromDomain(updated, "member", {
+        bookCount: counts.bookCounts.get(updated.id) ?? 0,
+        bookshelfCount: counts.bookshelfCounts.get(updated.id) ?? 0,
+        memberCount: counts.memberCounts.get(updated.id) ?? 0,
       });
-
-      const counts = await libraryRepo.getCountsByLibraryIds([existing.id]);
-
-      return toLibraryWithMeta(
-        {
-          ...existing,
-          owner_id: targetMember.user_id,
-          owner_name: targetMember.username,
-          updated_at: now,
-        },
-        "member",
-        {
-          bookCount: counts.bookCounts.get(existing.id) ?? 0,
-          bookshelfCount: counts.bookshelfCounts.get(existing.id) ?? 0,
-          memberCount: counts.memberCounts.get(existing.id) ?? 0,
-        }
-      );
     },
 
+    // CQRS-Lite direct read
     async listMembers(
       libraryId: string,
       actor: AuthUser
@@ -317,38 +318,36 @@ export function createLibraryService({
       memberUserId: string,
       actor: AuthUser
     ): Promise<{ user_id: string }> {
-      const library = await access.assertLibraryOwnerById(libraryId, actor.id);
-
-      const member = await libraryMemberRepo.findByLibraryAndUser(
-        library.id,
-        memberUserId
-      );
-      if (!member) {
-        throw LibraryErrors.memberNotFound();
+      try {
+        const res = await executeRemoveMember(
+          { libraryId, memberUserId, actorId: actor.id },
+          {
+            libraryRepo: domainLibraryRepo,
+            memberRepo: domainMemberRepo,
+          }
+        );
+        return { user_id: res.userId };
+      } catch (err) {
+        mapPustakaDomainError(err);
       }
-
-      await libraryMemberRepo.deleteByLibraryAndUser(library.id, memberUserId);
-      return { user_id: memberUserId };
     },
 
     async leaveLibrary(
       libraryId: string,
       actor: AuthUser
     ): Promise<{ library_id: string }> {
-      const { library, role } = await access.assertCanViewLibraryById(
-        libraryId,
-        actor.id
-      );
-
-      if (role === "owner") {
-        throw LibraryErrors.cannotLeaveAsOwner();
+      try {
+        const res = await executeLeaveLibrary(
+          { libraryId, actorId: actor.id },
+          {
+            libraryRepo: domainLibraryRepo,
+            memberRepo: domainMemberRepo,
+          }
+        );
+        return { library_id: res.libraryId };
+      } catch (err) {
+        mapPustakaDomainError(err);
       }
-      if (role !== "member") {
-        throw LibraryErrors.memberNotFound();
-      }
-
-      await libraryMemberRepo.deleteByLibraryAndUser(library.id, actor.id);
-      return { library_id: library.id };
     },
   };
 }

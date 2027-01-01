@@ -1,12 +1,12 @@
 import { Hono } from "hono";
-import type { AppEnv } from "../../types/env";
-import { validate } from "../../validators";
+import type { AppEnv } from "../../../types/env";
+import { validate } from "../../../validators";
 import {
   appFilterQuerySchema,
   createPermissionSchema,
-  permissionIdParamSchema,
-} from "../../validators/acl";
-import { getPermissionService } from "../services";
+} from "../../../validators/acl";
+import { getPermissionService } from "../../services";
+import { aclPermissionByIdRoutes } from "./[permissionId]";
 
 export const aclPermissionsRoutes = new Hono<AppEnv>()
   // GET /api/v1/acl/permissions
@@ -21,17 +21,4 @@ export const aclPermissionsRoutes = new Hono<AppEnv>()
     const permission = await getPermissionService(c).createPermission(body);
     return c.json({ permission }, 201);
   })
-  // DELETE /api/v1/acl/permissions/:permissionId
-  .delete(
-    "/:permissionId",
-    validate("param", permissionIdParamSchema),
-    async (c) => {
-      const { permissionId } = c.req.valid("param");
-      const { id } =
-        await getPermissionService(c).deletePermission(permissionId);
-      return c.json({
-        message: "Permission deleted successfully",
-        id,
-      });
-    }
-  );
+  .route("/:permissionId", aclPermissionByIdRoutes);

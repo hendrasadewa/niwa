@@ -56,8 +56,10 @@
 | `packages/api-core` | `@niwa/api-core` | Shared Hono v4 / Zod v4 backend primitives: `AppError`, `CommonErrors`, `errorHandler`, `notFoundHandler`, `validate()`, `createDbMiddleware()`, `createRbacMiddlewares()`, and `createOriginCorsMiddleware()` |
 | `packages/auth` | `@niwa/auth` | Shared first-party SSO client (`./client`), React provider & hooks (`./react`), edge ES256 JWKS verifier (`./server`), and JWT types (`./types`) |
 | `packages/api-client` | `@niwa/api-client` | Shared typed Fetch client (`createApiClient`, `ApiError`) with automatic `401` token refresh & retry |
+| `packages/blog` | `@niwa/blog` | Pure TypeScript functional DDD core for Niwa Blog drafts & publishing invariants (`domain/*` + `application/*`), consumed by `apps/blog-api` |
 | `packages/media` | `@niwa/media` | Shared client-side image compression (`compressImage`) converting uploads to WebP before R2 storage |
 | `packages/oauth` | `@niwa/oauth` | Pure TypeScript functional DDD core for Niwa Identity Provider, SSO, Passkeys, and Multi-App RBAC (`domain/*` + `application/*`), consumed by `apps/auth-api` |
+| `packages/pustaka` | `@niwa/pustaka` | Pure TypeScript functional DDD core for Pustaka libraries, invites, catalog, and reading tracking (`domain/*` + `application/*`), consumed by `apps/pustaka-api` |
 | `packages/sqlite-wasm` | `@niwa/sqlite-wasm` | Shared SQLite WASM (OPFS) Web Worker runtime and typed `postMessage` RPC client (`createSqliteWorkerClient`) for local-first apps |
 | `packages/ui` | `@niwa/ui` | Shared design tokens, zero-dependency core components (`./components`), Radix interactive primitives (`./primitives`), universal layout templates (`./templates`), hooks (`./hooks`), and `cn()` utility (`./utils`) — [Live Showcase](https://labs.hendrasadewa.com/demos/design-tokens) |
 | `packages/validators/auth` | `@niwa/auth-validators` | Shared Zod v4 request/form schemas for Auth, SSO & ACL |
@@ -89,9 +91,9 @@ Workspace Dependency Map
 Backend APIs
  ├── auth-api        ──▶ @niwa/api-core, @niwa/oauth, @niwa/auth-validators
  ├── open-po-api     ──▶ @niwa/api-core, @niwa/auth/server, @niwa/open-po-validators
- ├── pustaka-api     ──▶ @niwa/api-core, @niwa/auth/server, @niwa/pustaka-validators
- ├── blog-api        ──▶ @niwa/api-core, @niwa/auth/server, @niwa/blog-validators
- ├── toko-api        ──▶ @niwa/api-core, @niwa/auth/server, @niwa/toko-validators
+ ├── pustaka-api     ──▶ @niwa/api-core, @niwa/auth/server, @niwa/pustaka, @niwa/pustaka-validators
+ ├── blog-api        ──▶ @niwa/api-core, @niwa/auth/server, @niwa/blog, @niwa/blog-validators
+ ├── toko-api        ──▶ @niwa/api-core, @niwa/auth/server, @niwa/toko, @niwa/toko-validators
  └── web-api         ──▶ (deferred stub)
 
 Frontend Apps (SSR Web — Next.js 16 + OpenNext)

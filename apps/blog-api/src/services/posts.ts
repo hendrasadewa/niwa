@@ -1,3 +1,4 @@
+import { assertDraftReadyForPublish } from "@niwa/blog/domain/drafts";
 import {
   BLOG_MARKDOWN_LEXICON,
   BSKY_POST_COLLECTION,
@@ -11,6 +12,7 @@ import {
   type UpdatePublishedPostInput,
 } from "@niwa/blog-validators";
 import { BlogErrors } from "../errors/blog";
+import { mapBlogDomainError } from "../errors/map-domain-error";
 import { AtprotoXrpcError, type AtprotoPdsRepo } from "../repositories/atproto-pds";
 import type { DraftRepo } from "../repositories/drafts";
 import type { MediaStorageRepo } from "../repositories/media-storage";
@@ -265,12 +267,14 @@ export function createPostService({
         throw BlogErrors.draftNotFound();
       }
 
-      const missing: string[] = [];
-      if (!draft.title.trim()) missing.push("title");
-      if (!draft.slug.trim()) missing.push("slug");
-      if (!draft.markdown.trim()) missing.push("markdown");
-      if (missing.length > 0) {
-        throw BlogErrors.draftIncompleteForPublish(missing);
+      try {
+        assertDraftReadyForPublish({
+          title: draft.title,
+          slug: draft.slug,
+          markdown: draft.markdown,
+        });
+      } catch (err) {
+        mapBlogDomainError(err);
       }
 
       const publication = await publicationService.getPublication({

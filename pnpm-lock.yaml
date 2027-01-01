@@ -234,6 +234,9 @@ importers:
       '@niwa/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@niwa/blog':
+        specifier: workspace:*
+        version: link:../../packages/blog
       '@niwa/blog-validators':
         specifier: workspace:*
         version: link:../../packages/validators/blog
@@ -447,6 +450,9 @@ importers:
       '@niwa/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@niwa/pustaka':
+        specifier: workspace:*
+        version: link:../../packages/pustaka
       '@niwa/pustaka-validators':
         specifier: workspace:*
         version: link:../../packages/validators/pustaka
@@ -804,6 +810,12 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
+  packages/blog:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
   packages/media:
     devDependencies:
       typescript:
@@ -811,6 +823,12 @@ importers:
         version: 5.9.3
 
   packages/oauth:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
+  packages/pustaka:
     devDependencies:
       typescript:
         specifier: 'catalog:'

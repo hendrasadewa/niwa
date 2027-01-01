@@ -1,4 +1,15 @@
+import { executeUpdateReadingProgress } from "@niwa/pustaka/application";
+import { computeReadingPercentage } from "@niwa/pustaka/domain/reading";
+import {
+  createDrizzleBookRepository,
+  createDrizzleLibraryMemberRepository,
+  createDrizzleLibraryRepository,
+  createDrizzleReadingProgressRepository,
+  pustakaClock,
+  pustakaIds,
+} from "../adapters/pustaka-repositories";
 import { LibraryErrors } from "../errors/library";
+import { mapPustakaDomainError } from "../errors/map-domain-error";
 import type { BookRepo } from "../repositories/books";
 import type { LibraryRepo } from "../repositories/libraries";
 import type { LibraryMemberRepo } from "../repositories/library-members";
@@ -13,10 +24,6 @@ export type ReadingProgressServiceDeps = {
   libraryMemberRepo: LibraryMemberRepo;
 };
 
-function computePercentage(lastPageRead: number, totalPages: number): number {
-  return totalPages > 0 ? Math.round((lastPageRead / totalPages) * 100) : 0;
-}
-
 export function createReadingProgressService({
   bookRepo,
   readingProgressRepo,
@@ -24,8 +31,15 @@ export function createReadingProgressService({
   libraryMemberRepo,
 }: ReadingProgressServiceDeps) {
   const access = createLibraryAccess({ libraryRepo, libraryMemberRepo });
+  const domainBookRepo = createDrizzleBookRepository(bookRepo);
+  const domainProgressRepo =
+    createDrizzleReadingProgressRepository(readingProgressRepo);
+  const domainLibraryRepo = createDrizzleLibraryRepository(libraryRepo);
+  const domainMemberRepo =
+    createDrizzleLibraryMemberRepository(libraryMemberRepo);
 
   return {
+    // CQRS-Lite direct read
     async getProgress(
       userId: string,
       bookId: string
@@ -53,7 +67,7 @@ export function createReadingProgressService({
         book_id: bookId,
         last_page_read: lastPageRead,
         total_pages: book.total_pages,
-        percentage: computePercentage(lastPageRead, book.total_pages),
+        percentage: computeReadingPercentage(lastPageRead, book.total_pages),
         updated_at: record?.updated_at ?? null,
       };
     },
@@ -63,58 +77,27 @@ export function createReadingProgressService({
       bookId: string;
       lastPageRead: number;
     }): Promise<ReadingProgressResponse> {
-      const book = await bookRepo.findById(input.bookId);
-      if (!book) {
-        throw LibraryErrors.bookNotFound();
-      }
-
-      await access.assertCanViewLibraryById(
-        book.library_id,
-        input.userId,
-        () => LibraryErrors.bookNotFound()
-      );
-
-      if (input.lastPageRead > book.total_pages) {
-        throw LibraryErrors.progressExceedsTotalPages(
-          input.lastPageRead,
-          book.total_pages
-        );
-      }
-
-      const existing = await readingProgressRepo.findByUserAndBook(
-        input.userId,
-        input.bookId
-      );
-      const updatedAt = Math.floor(Date.now() / 1000);
-      let progressId: string;
-
-      if (existing) {
-        progressId = existing.id;
-        await readingProgressRepo.update(
-          existing.id,
-          input.lastPageRead,
-          updatedAt
-        );
-      } else {
-        progressId = crypto.randomUUID();
-        await readingProgressRepo.create({
-          id: progressId,
-          user_id: input.userId,
-          book_id: input.bookId,
-          last_page_read: input.lastPageRead,
-          updated_at: updatedAt,
+      try {
+        const res = await executeUpdateReadingProgress(input, {
+          bookRepo: domainBookRepo,
+          progressRepo: domainProgressRepo,
+          libraryRepo: domainLibraryRepo,
+          memberRepo: domainMemberRepo,
+          ids: pustakaIds,
+          clock: pustakaClock,
         });
+        return {
+          id: res.id,
+          user_id: res.userId,
+          book_id: res.bookId,
+          last_page_read: res.lastPageRead,
+          total_pages: res.totalPages,
+          percentage: res.percentage,
+          updated_at: res.updatedAt,
+        };
+      } catch (err) {
+        mapPustakaDomainError(err);
       }
-
-      return {
-        id: progressId,
-        user_id: input.userId,
-        book_id: input.bookId,
-        last_page_read: input.lastPageRead,
-        total_pages: book.total_pages,
-        percentage: computePercentage(input.lastPageRead, book.total_pages),
-        updated_at: updatedAt,
-      };
     },
   };
 }
