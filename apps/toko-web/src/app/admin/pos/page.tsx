@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import {
+  ChevronDown,
+  ChevronUp,
   CloudOff,
   History,
   Minus,
@@ -160,6 +162,7 @@ export default function AdminPosPage() {
     React.useState<ProductDto | null>(null);
 
   // Optional walk-in customer capture
+  const [mobileCartExpanded, setMobileCartExpanded] = React.useState(false);
   const [showCustomerFields, setShowCustomerFields] = React.useState(false);
   const [customerName, setCustomerName] = React.useState("");
   const [customerPhone, setCustomerPhone] = React.useState("");
@@ -400,6 +403,7 @@ export default function AdminPosPage() {
     setCustomerName("");
     setCustomerPhone("");
     setShowCustomerFields(false);
+    setMobileCartExpanded(false);
     setNotes("");
     setVoucherInput("");
     setAppliedVoucher(null);
@@ -581,8 +585,8 @@ export default function AdminPosPage() {
       />
 
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
-        {/* Left: Catalog Picker */}
-        <div className="space-y-4">
+        {/* Catalog Picker (below sticky Current Sale on mobile/tablet, left on desktop) */}
+        <div className="order-2 space-y-4 lg:order-1">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -659,100 +663,228 @@ export default function AdminPosPage() {
                 const inCartQty = cart
                   .filter((c) => c.productId === product.id)
                   .reduce((sum, c) => sum + c.quantity, 0);
+                const singleVariant =
+                  activeVariants.length === 1 ? activeVariants[0]! : null;
                 const outOfStock = totalStock <= 0;
                 const thumb = product.image_urls[0] ?? null;
 
                 return (
-                  <button
+                  <div
                     key={product.id}
-                    type="button"
-                    disabled={outOfStock}
-                    onClick={() => handleProductClick(product)}
                     className={`group relative flex flex-col overflow-hidden rounded-[var(--radius-lg)] border text-left transition-all ${
                       outOfStock
-                        ? "cursor-not-allowed border-border/60 bg-surface-muted/50 opacity-60"
-                        : "border-border bg-surface shadow-[var(--shadow-card)] hover:border-primary/60 hover:shadow-md active:scale-[0.99]"
+                        ? "border-border/60 bg-surface-muted/50 opacity-60"
+                        : inCartQty > 0
+                          ? "border-primary/60 bg-surface shadow-[var(--shadow-card)]"
+                          : "border-border bg-surface shadow-[var(--shadow-card)] hover:border-primary/50"
                     }`}
                   >
-                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-muted">
-                      {thumb ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={thumb}
-                          alt={product.name}
-                          className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-muted-foreground">
-                          <Package className="h-7 w-7 opacity-40" />
-                        </div>
-                      )}
-                      {inCartQty > 0 && (
-                        <span className="absolute right-2 top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 font-mono text-xs font-bold text-primary-foreground shadow">
-                          {inCartQty}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-1 flex-col justify-between p-3">
-                      <div>
-                        <div className="line-clamp-2 text-sm font-medium leading-snug text-foreground">
-                          {product.name}
-                        </div>
-                        {activeVariants.length > 1 && (
-                          <div className="mt-0.5 text-[11px] text-muted-foreground">
-                            {activeVariants.length} variants
+                    <button
+                      type="button"
+                      disabled={outOfStock}
+                      onClick={() => handleProductClick(product)}
+                      className="flex flex-1 flex-col text-left disabled:cursor-not-allowed"
+                    >
+                      <div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-muted">
+                        {thumb ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={thumb}
+                            alt={product.name}
+                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-muted-foreground">
+                            <Package className="h-7 w-7 opacity-40" />
                           </div>
+                        )}
+                        {inCartQty > 0 && (
+                          <span className="absolute right-2 top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 font-mono text-xs font-bold text-primary-foreground shadow">
+                            {inCartQty}
+                          </span>
                         )}
                       </div>
 
-                      <div className="mt-2 flex items-center justify-between gap-1">
-                        <span className="font-mono text-sm font-semibold text-foreground">
-                          {formatIdr(product.min_price)}
-                        </span>
-                        <Badge
-                          variant={outOfStock ? "destructive" : "secondary"}
-                          className="px-1.5 py-0 text-[10px]"
-                        >
-                          {outOfStock ? "Sold out" : `${totalStock} left`}
-                        </Badge>
+                      <div className="flex flex-1 flex-col justify-between p-3 pb-2">
+                        <div>
+                          <div className="line-clamp-2 text-sm font-medium leading-snug text-foreground">
+                            {product.name}
+                          </div>
+                          {activeVariants.length > 1 && (
+                            <div className="mt-0.5 text-[11px] text-muted-foreground">
+                              {activeVariants.length} variants
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between gap-1">
+                          <span className="font-mono text-sm font-semibold text-foreground">
+                            {formatIdr(product.min_price)}
+                          </span>
+                          <Badge
+                            variant={outOfStock ? "destructive" : "secondary"}
+                            className="px-1.5 py-0 text-[10px]"
+                          >
+                            {outOfStock ? "Sold out" : `${totalStock} left`}
+                          </Badge>
+                        </div>
                       </div>
+                    </button>
+
+                    {/* Quick Add / +/- Stepper Controls */}
+                    <div className="px-3 pb-3 pt-1">
+                      {singleVariant ? (
+                        inCartQty > 0 ? (
+                          <div className="flex items-center justify-between gap-1 rounded-[var(--radius-md)] border border-primary/40 bg-primary-soft/50 p-1">
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7 bg-surface hover:bg-surface-muted"
+                              onClick={() =>
+                                updateCartQty(product.id, singleVariant.id, -1)
+                              }
+                              aria-label={`Decrease ${product.name}`}
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </Button>
+                            <span className="font-mono text-xs font-bold text-foreground">
+                              {inCartQty}
+                            </span>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7 bg-surface hover:bg-surface-muted"
+                              disabled={inCartQty >= totalStock}
+                              onClick={() =>
+                                addVariantToCart(product, singleVariant)
+                              }
+                              aria-label={`Increase ${product.name}`}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 w-full text-xs font-medium"
+                            disabled={outOfStock}
+                            onClick={() =>
+                              addVariantToCart(product, singleVariant)
+                            }
+                          >
+                            <Plus className="mr-1 h-3.5 w-3.5" />
+                            Add
+                          </Button>
+                        )
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={inCartQty > 0 ? "default" : "outline"}
+                          className="h-8 w-full text-xs font-medium"
+                          disabled={outOfStock}
+                          onClick={() => setVariantPickerProduct(product)}
+                        >
+                          <Plus className="mr-1 h-3.5 w-3.5" />
+                          {inCartQty > 0
+                            ? `Variants (${inCartQty})`
+                            : "Choose Variant"}
+                        </Button>
+                      )}
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
           )}
         </div>
 
-        {/* Right: Active Cart & Checkout */}
-        <Card className="flex h-fit flex-col rounded-[var(--radius-xl)] border-border bg-surface shadow-[var(--shadow-card)] lg:sticky lg:top-24">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2 font-serif text-lg">
-                <ShoppingBag className="h-4 w-4 text-primary" />
-                Current Sale
-                {totalItemCount > 0 && (
-                  <Badge variant="secondary" className="font-mono text-xs">
-                    {totalItemCount}
-                  </Badge>
+        {/* Active Cart & Checkout (sticky above catalog on mobile/tablet, right sidebar on desktop) */}
+        <Card className="sticky top-[4.25rem] z-20 order-1 flex h-fit flex-col rounded-[var(--radius-xl)] border-border bg-surface/95 shadow-[var(--shadow-card)] backdrop-blur supports-[backdrop-filter]:bg-surface/90 lg:top-24 lg:order-2 lg:bg-surface">
+          <CardHeader className={mobileCartExpanded ? "pb-3" : "py-3 lg:pb-3 lg:pt-6"}>
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setMobileCartExpanded((v) => !v)}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left lg:pointer-events-none"
+                aria-expanded={mobileCartExpanded}
+              >
+                <CardTitle className="flex items-center gap-2 font-serif text-base lg:text-lg">
+                  <ShoppingBag className="h-4 w-4 shrink-0 text-primary" />
+                  <span>Current Sale</span>
+                  {totalItemCount > 0 && (
+                    <Badge variant="secondary" className="font-mono text-xs">
+                      {totalItemCount}
+                    </Badge>
+                  )}
+                </CardTitle>
+                {!mobileCartExpanded && (
+                  <span className="ml-auto font-mono text-sm font-bold text-foreground lg:hidden">
+                    {formatIdr(totalAmount)}
+                  </span>
                 )}
-              </CardTitle>
-              {cart.length > 0 && (
+              </button>
+
+              <div className="flex items-center gap-1.5">
+                {!mobileCartExpanded && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 px-3 text-xs font-semibold lg:hidden"
+                    disabled={cart.length === 0}
+                    onClick={() => setPaymentOpen(true)}
+                  >
+                    Charge
+                  </Button>
+                )}
+
+                {cart.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className={`h-7 px-2 text-xs text-muted-foreground ${
+                      mobileCartExpanded ? "inline-flex" : "hidden lg:inline-flex"
+                    }`}
+                    onClick={resetSale}
+                  >
+                    Clear
+                  </Button>
+                )}
+
                 <Button
                   type="button"
-                  size="sm"
+                  size="icon"
                   variant="ghost"
-                  className="h-7 px-2 text-xs text-muted-foreground"
-                  onClick={resetSale}
+                  className="h-8 w-8 lg:hidden"
+                  onClick={() => setMobileCartExpanded((v) => !v)}
+                  aria-label={
+                    mobileCartExpanded
+                      ? "Collapse current sale"
+                      : "Expand current sale"
+                  }
                 >
-                  Clear
+                  {mobileCartExpanded ? (
+                    <ChevronUp className="h-4 w-4" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" />
+                  )}
                 </Button>
-              )}
+              </div>
             </div>
           </CardHeader>
 
-          <CardContent className="space-y-4">
+          <CardContent
+            className={`space-y-4 ${
+              mobileCartExpanded
+                ? "max-h-[65vh] overflow-y-auto lg:max-h-none lg:overflow-visible"
+                : "hidden lg:block"
+            }`}
+          >
             {/* Walk-in Customer Toggle */}
             <div className="rounded-[var(--radius-md)] border border-border bg-surface-muted/60 p-2.5">
               <div className="flex items-center justify-between">
@@ -793,7 +925,7 @@ export default function AdminPosPage() {
             {/* Cart Lines */}
             {cart.length === 0 ? (
               <div className="rounded-[var(--radius-md)] border border-dashed border-border py-10 text-center text-xs text-muted-foreground">
-                Tap products on the left to add them to the sale.
+                Tap products to add them to the sale.
               </div>
             ) : (
               <div className="max-h-[320px] space-y-2 overflow-y-auto pr-1">
@@ -968,42 +1100,101 @@ export default function AdminPosPage() {
                 const avail = variantPickerProduct
                   ? getAvailableStock(variantPickerProduct.id, variant)
                   : 0;
+                const variantInCart = variantPickerProduct
+                  ? (cart.find(
+                      (c) =>
+                        c.productId === variantPickerProduct.id &&
+                        c.variantId === variant.id
+                    )?.quantity ?? 0)
+                  : 0;
+
                 return (
-                  <button
+                  <div
                     key={variant.id}
-                    type="button"
-                    disabled={avail <= 0}
-                    onClick={() => {
-                      if (!variantPickerProduct) return;
-                      addVariantToCart(variantPickerProduct, variant);
-                      setVariantPickerProduct(null);
-                    }}
-                    className={`flex w-full items-center justify-between rounded-[var(--radius-md)] border p-3 text-left text-sm transition-colors ${
+                    className={`flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] border p-3 text-sm ${
                       avail <= 0
-                        ? "cursor-not-allowed border-border/60 bg-surface-muted opacity-50"
-                        : "border-border bg-surface hover:border-primary hover:bg-surface-muted/50"
+                        ? "border-border/60 bg-surface-muted opacity-50"
+                        : variantInCart > 0
+                          ? "border-primary/60 bg-primary-soft/30"
+                          : "border-border bg-surface"
                     }`}
                   >
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="font-medium">{variant.label}</div>
-                      {variant.sku && (
-                        <div className="font-mono text-[11px] text-muted-foreground">
-                          {variant.sku}
-                        </div>
-                      )}
-                    </div>
-                    <div className="text-right">
-                      <div className="font-mono font-semibold">
-                        {formatIdr(variant.current_price)}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground">
-                        {avail > 0 ? `${avail} in stock` : "Sold out"}
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                        <span className="font-mono font-semibold text-foreground">
+                          {formatIdr(variant.current_price)}
+                        </span>
+                        <span>· {avail > 0 ? `${avail} left` : "Sold out"}</span>
+                        {variant.sku && (
+                          <span className="font-mono">· {variant.sku}</span>
+                        )}
                       </div>
                     </div>
-                  </button>
+
+                    {variantInCart > 0 ? (
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="outline"
+                          className="h-8 w-8"
+                          onClick={() =>
+                            variantPickerProduct &&
+                            updateCartQty(
+                              variantPickerProduct.id,
+                              variant.id,
+                              -1
+                            )
+                          }
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </Button>
+                        <span className="w-6 text-center font-mono text-xs font-bold">
+                          {variantInCart}
+                        </span>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="outline"
+                          className="h-8 w-8"
+                          disabled={variantInCart >= avail}
+                          onClick={() =>
+                            variantPickerProduct &&
+                            addVariantToCart(variantPickerProduct, variant)
+                          }
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 px-3 text-xs"
+                        disabled={avail <= 0}
+                        onClick={() =>
+                          variantPickerProduct &&
+                          addVariantToCart(variantPickerProduct, variant)
+                        }
+                      >
+                        <Plus className="mr-1 h-3.5 w-3.5" />
+                        Add
+                      </Button>
+                    )}
+                  </div>
                 );
               })}
           </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              onClick={() => setVariantPickerProduct(null)}
+            >
+              Done
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
