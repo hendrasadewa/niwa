@@ -3,54 +3,31 @@ import {
   executeCheckoutReadyStock,
   executeCreateManualOrder,
 } from "@niwa/toko/application";
-import {
-  submitPaymentProof,
-  transitionOrderStatus,
-  verifyOrderPayment,
-} from "@niwa/toko/domain/orders";
-import { createMoney } from "@niwa/toko/domain/shared";
 import type {
-  ChannelBreakdownDto,
   ManualOrderInput,
-  OrderChannel,
   OrderDto,
-  OrderStatus,
   PreorderCheckoutInput,
-  ProductSalesBreakdownDto,
   ReadyStockCheckoutInput,
-  SalesReportDto,
-  SubmitPaymentProofInput,
-  VerifyPaymentInput,
 } from "@niwa/toko-validators";
-import { createCheckoutStagingRepos } from "../adapters/checkout-staging";
-import { toDomainOrder } from "../adapters/order-repository";
-import { TokoErrors } from "../errors";
-import { mapTokoDomainError } from "../errors/map-domain-error";
-import type { CustomerRepo } from "../repositories/customer";
-import type { OrderRepo } from "../repositories/order";
-import type { PreorderBatchRepo } from "../repositories/preorder-batch";
-import type { ProductRepo } from "../repositories/product";
-import type { PromotionRepo } from "../repositories/promotion";
-import type { StoreRepo } from "../repositories/store";
-import type { AuthUser } from "../types/auth";
+import { createCheckoutStagingRepos } from "../../adapters/checkout-staging";
+import { mapTokoDomainError } from "../../errors/map-domain-error";
+import type { CustomerRepo } from "../../repositories/customer";
+import type { OrderRepo } from "../../repositories/order";
+import type { PreorderBatchRepo } from "../../repositories/preorder-batch";
+import type { ProductRepo } from "../../repositories/product";
+import type { PromotionRepo } from "../../repositories/promotion";
+import type { AuthUser } from "../../types/auth";
 import {
   generateId,
   generateOrderNumber,
   generateOrderToken,
   normalizePhone,
-} from "../utils/id";
-import { toOrderDto } from "./mappers";
-import { createStoreService } from "./store";
+} from "../../utils/id";
+import { toOrderDto } from "../mappers";
+import type { StoreService } from "../store";
 
-const REVENUE_STATUSES = new Set<string>([
-  "paid",
-  "in_production",
-  "ready_to_ship",
-  "completed",
-]);
-
-export function createOrderService(deps: {
-  storeRepo: StoreRepo;
+export function createOrderCheckoutMethods(deps: {
+  storeService: StoreService;
   productRepo: ProductRepo;
   batchRepo: PreorderBatchRepo;
   promotionRepo: PromotionRepo;
@@ -58,14 +35,13 @@ export function createOrderService(deps: {
   orderRepo: OrderRepo;
 }) {
   const {
-    storeRepo,
+    storeService,
     productRepo,
     batchRepo,
     promotionRepo,
     customerRepo,
     orderRepo,
   } = deps;
-  const storeService = createStoreService({ storeRepo });
 
   return {
     async checkoutReadyStock(
@@ -399,265 +375,5 @@ export function createOrderService(deps: {
 
       return toOrderDto(created, { includeCostPrice: true });
     },
-
-    async getPublicOrderByToken(
-      storeSlug: string,
-      orderToken: string
-    ): Promise<OrderDto> {
-      const store = await storeService.getBySlug(storeSlug);
-      const hydrated = await orderRepo.findByStoreAndToken(
-        store.id,
-        orderToken
-      );
-      if (!hydrated) throw TokoErrors.orderNotFound();
-      return toOrderDto(hydrated, { includeCostPrice: false });
-    },
-
-    async submitPublicPaymentProof(
-      storeSlug: string,
-      orderToken: string,
-      input: SubmitPaymentProofInput
-    ): Promise<OrderDto> {
-      const store = await storeService.getBySlug(storeSlug);
-      const hydrated = await orderRepo.findByStoreAndToken(
-        store.id,
-        orderToken
-      );
-      if (!hydrated) throw TokoErrors.orderNotFound();
-
-      const { order } = hydrated;
-      let submitted;
-      try {
-        const domainOrder = toDomainOrder(hydrated);
-        submitted = submitPaymentProof(domainOrder, {
-          paymentId: generateId("pay"),
-          stage: input.payment_stage,
-          amount:
-            input.amount !== undefined ? createMoney(input.amount) : undefined,
-          proofUrl: input.proof_url,
-          createdAt: new Date().toISOString(),
-        });
-      } catch (err) {
-        mapTokoDomainError(err);
-      }
-
-      await orderRepo.addPaymentProof({
-        id: submitted.payment.id,
-        order_id: order.id,
-        payment_stage: submitted.payment.stage,
-        amount: submitted.payment.amount.amount,
-        proof_url: submitted.payment.proofUrl,
-        status: submitted.payment.status,
-        verified_by: submitted.payment.verifiedBy,
-        verified_at: submitted.payment.verifiedAt,
-        rejection_reason: submitted.payment.rejectionReason,
-        created_at: submitted.payment.createdAt,
-      });
-
-      const refreshed = await orderRepo.findById(order.id);
-      return toOrderDto(refreshed!, { includeCostPrice: false });
-    },
-
-    async listAdminOrders(
-      storeId: string,
-      user: AuthUser,
-      opts?: { status?: string }
-    ): Promise<OrderDto[]> {
-      await storeService.assertStoreOwner(storeId, user);
-      const rows = await orderRepo.listByStore(storeId, opts);
-      return rows.map((r) => toOrderDto(r, { includeCostPrice: true }));
-    },
-
-    async verifyPayment(
-      storeId: string,
-      paymentId: string,
-      user: AuthUser,
-      input: VerifyPaymentInput
-    ): Promise<OrderDto> {
-      await storeService.assertStoreOwner(storeId, user);
-      const payment = await orderRepo.findPaymentById(paymentId);
-      if (!payment) throw TokoErrors.paymentNotFound();
-
-      const hydrated = await orderRepo.findById(payment.order_id);
-      if (!hydrated || hydrated.order.store_id !== storeId) {
-        throw TokoErrors.orderNotFound();
-      }
-      const verifiedAt = new Date().toISOString();
-      let verification;
-      try {
-        const domainOrder = toDomainOrder(hydrated);
-        verification = verifyOrderPayment(domainOrder, {
-          paymentId: payment.id,
-          decision: input.decision,
-          verifiedBy: user.id,
-          verifiedAt,
-          rejectionReason: input.rejection_reason,
-        });
-      } catch (err) {
-        mapTokoDomainError(err);
-      }
-
-      const updated = await orderRepo.processPaymentVerificationAtomic({
-        paymentId: payment.id,
-        orderId: hydrated.order.id,
-        decision: input.decision,
-        verifiedBy: user.id,
-        verifiedAt,
-        rejectionReason:
-          input.decision === "rejected"
-            ? (input.rejection_reason ?? "Payment proof rejected")
-            : null,
-        nextOrderStatus: verification.nextOrderStatus,
-      });
-
-      return toOrderDto(updated, { includeCostPrice: true });
-    },
-
-    async updateOrderStatus(
-      storeId: string,
-      orderId: string,
-      user: AuthUser,
-      nextStatus: OrderStatus,
-      tracking?: { trackingNumber?: string | null; courier?: string | null }
-    ): Promise<OrderDto> {
-      await storeService.assertStoreOwner(storeId, user);
-      const hydrated = await orderRepo.findById(orderId);
-      if (!hydrated || hydrated.order.store_id !== storeId) {
-        throw TokoErrors.orderNotFound();
-      }
-      let transition;
-      try {
-        const domainOrder = toDomainOrder(hydrated);
-        transition = transitionOrderStatus(domainOrder, nextStatus, tracking);
-      } catch (err) {
-        mapTokoDomainError(err);
-      }
-
-      const shouldRestore = transition.shouldRestoreInventory;
-      const totalQty = hydrated.items.reduce((sum, i) => sum + i.quantity, 0);
-
-      const updated = await orderRepo.updateOrderStatusAtomic({
-        orderId: hydrated.order.id,
-        status: transition.order.status,
-        trackingNumber:
-          tracking?.trackingNumber !== undefined
-            ? transition.order.trackingNumber
-            : undefined,
-        courier:
-          tracking?.courier !== undefined
-            ? transition.order.courier
-            : undefined,
-        updatedAt: new Date().toISOString(),
-        restoreStock:
-          shouldRestore && hydrated.order.order_type === "ready_stock"
-            ? hydrated.items.map((i) => ({
-                productId: i.product_id,
-                quantity: i.quantity,
-              }))
-            : undefined,
-        releaseBatchQuota:
-          shouldRestore &&
-          hydrated.order.order_type === "preorder" &&
-          hydrated.order.preorder_batch_id
-            ? {
-                batchId: hydrated.order.preorder_batch_id,
-                quantity: totalQty,
-              }
-            : null,
-      });
-
-      return toOrderDto(updated, { includeCostPrice: true });
-    },
-
-    async getSalesReport(
-      storeId: string,
-      user: AuthUser
-    ): Promise<SalesReportDto> {
-      await storeService.assertStoreOwner(storeId, user);
-      const allOrders = await orderRepo.listByStore(storeId);
-
-      let grossRevenue = 0;
-      let totalCogs = 0;
-      let verifiedOrders = 0;
-      let pendingVerificationPayments = 0;
-
-      const channelMap = new Map<OrderChannel, ChannelBreakdownDto>();
-      const productMap = new Map<string, ProductSalesBreakdownDto>();
-
-      for (const h of allOrders) {
-        for (const p of h.payments) {
-          if (p.status === "pending_verification") {
-            pendingVerificationPayments++;
-          }
-        }
-
-        if (!REVENUE_STATUSES.has(h.order.status)) continue;
-
-        verifiedOrders++;
-        const orderRevenue = Math.max(
-          0,
-          h.order.total_amount - h.order.shipping_fee
-        );
-        const orderCogs = h.items.reduce(
-          (sum, i) => sum + i.cost_price_snapshot * i.quantity,
-          0
-        );
-        const orderMargin = orderRevenue - orderCogs;
-
-        grossRevenue += orderRevenue;
-        totalCogs += orderCogs;
-
-        const ch = h.order.channel as OrderChannel;
-        const chEntry = channelMap.get(ch) ?? {
-          channel: ch,
-          order_count: 0,
-          gross_revenue: 0,
-          total_cogs: 0,
-          gross_margin: 0,
-        };
-        chEntry.order_count += 1;
-        chEntry.gross_revenue += orderRevenue;
-        chEntry.total_cogs += orderCogs;
-        chEntry.gross_margin += orderMargin;
-        channelMap.set(ch, chEntry);
-
-        for (const item of h.items) {
-          const itemCogs = item.cost_price_snapshot * item.quantity;
-          const pEntry = productMap.get(item.product_id) ?? {
-            product_id: item.product_id,
-            product_name: item.product_name_snapshot,
-            units_sold: 0,
-            gross_revenue: 0,
-            total_cogs: 0,
-            gross_margin: 0,
-          };
-          pEntry.units_sold += item.quantity;
-          pEntry.gross_revenue += item.line_total;
-          pEntry.total_cogs += itemCogs;
-          pEntry.gross_margin += item.line_total - itemCogs;
-          productMap.set(item.product_id, pEntry);
-        }
-      }
-
-      const grossMargin = grossRevenue - totalCogs;
-      const marginPercentage =
-        grossRevenue > 0 ? Math.round((grossMargin / grossRevenue) * 1000) / 10 : 0;
-
-      return {
-        total_orders: allOrders.length,
-        verified_orders: verifiedOrders,
-        pending_verification_payments: pendingVerificationPayments,
-        gross_revenue: grossRevenue,
-        total_cogs: totalCogs,
-        gross_margin: grossMargin,
-        margin_percentage: marginPercentage,
-        by_channel: Array.from(channelMap.values()),
-        by_product: Array.from(productMap.values()).sort(
-          (a, b) => b.gross_revenue - a.gross_revenue
-        ),
-      };
-    },
   };
 }
-
-export type OrderService = ReturnType<typeof createOrderService>;
