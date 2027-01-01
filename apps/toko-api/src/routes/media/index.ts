@@ -4,6 +4,7 @@ import { mediaFileRoutes } from "./[folder]/[filename]";
 
 export { uploadImageToR2 } from "./upload";
 
-export const mediaRoutes = new Hono<AppEnv>();
-
-mediaRoutes.route("/:folder/:filename", mediaFileRoutes);
+export const mediaRoutes = new Hono<AppEnv>().route(
+  "/:folder/:filename",
+  mediaFileRoutes
+);

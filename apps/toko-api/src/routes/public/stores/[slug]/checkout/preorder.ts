@@ -1,18 +1,16 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../../../../../types/env";
 import { PreorderCheckoutSchema, validate } from "../../../../../validators";
-import { getPublicServices } from "../../../services";
+import { requireParam } from "../../../../params";
+import { getOrderService } from "../../../../services";
 
-export const publicPreorderCheckoutRoutes = new Hono<AppEnv>();
-
-publicPreorderCheckoutRoutes.post(
+export const publicPreorderCheckoutRoutes = new Hono<AppEnv>().post(
   "/",
   validate("json", PreorderCheckoutSchema),
   async (c) => {
-    const slug = c.req.param("slug")!;
+    const slug = requireParam(c, "slug");
     const body = c.req.valid("json");
-    const { orderService } = getPublicServices(c);
-    const order = await orderService.checkoutPreorder(slug, body);
+    const order = await getOrderService(c).checkoutPreorder(slug, body);
     return c.json({ order }, 201);
   }
 );

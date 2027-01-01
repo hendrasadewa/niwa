@@ -2,15 +2,13 @@ import { Hono } from "hono";
 import { TokoErrors } from "../../../../errors";
 import type { AppEnv } from "../../../../types/env";
 import { uploadImageToR2 } from "../../../media";
-import { getAdminServices } from "../../services";
+import { requireParam } from "../../../params";
+import { getStoreService } from "../../../services";
 
-export const storeUploadRoutes = new Hono<AppEnv>();
-
-storeUploadRoutes.post("/", async (c) => {
+export const storeUploadRoutes = new Hono<AppEnv>().post("/", async (c) => {
   const user = c.get("user")!;
-  const storeId = c.req.param("storeId")!;
-  const { storeService } = getAdminServices(c);
-  await storeService.assertStoreOwner(storeId, user);
+  const storeId = requireParam(c, "storeId");
+  await getStoreService(c).assertStoreOwner(storeId, user);
 
   const formData = await c.req.formData();
   const file = formData.get("file");

@@ -1,20 +1,18 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../../../../types/env";
 import { UpdateShipmentSchema, validate } from "../../../../validators";
-import { getAdminServices } from "../../services";
+import { requireParam } from "../../../params";
+import { getShipmentService } from "../../../services";
 
-export const storeShipmentsRoutes = new Hono<AppEnv>();
-
-storeShipmentsRoutes.patch(
+export const storeShipmentsRoutes = new Hono<AppEnv>().patch(
   "/:shipmentId",
   validate("json", UpdateShipmentSchema),
   async (c) => {
     const user = c.get("user")!;
-    const storeId = c.req.param("storeId")!;
+    const storeId = requireParam(c, "storeId");
     const shipmentId = c.req.param("shipmentId");
     const body = c.req.valid("json");
-    const { shipmentService } = getAdminServices(c);
-    const order = await shipmentService.updateShipment(
+    const order = await getShipmentService(c).updateShipment(
       storeId,
       shipmentId,
       user,

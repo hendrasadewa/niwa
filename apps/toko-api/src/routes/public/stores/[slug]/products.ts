@@ -1,41 +1,47 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../../../../types/env";
-import { getPublicServices } from "../../services";
+import { requireParam } from "../../../params";
+import {
+  getPreorderBatchService,
+  getProductService,
+  getStoreService,
+} from "../../../services";
 
-export const publicProductsRoutes = new Hono<AppEnv>();
+export const publicProductsRoutes = new Hono<AppEnv>()
+  .get("/", async (c) => {
+    const slug = requireParam(c, "slug");
+    const type = c.req.query("type") || undefined;
+    const productTypeId = c.req.query("productTypeId") || undefined;
+    const tag = c.req.query("tag") || undefined;
+    const q = c.req.query("q") || undefined;
+    const store = await getStoreService(c).getBySlug(slug);
+    const products = await getProductService(c).listPublicByStore(store.id, {
+      type,
+      productTypeId,
+      tag,
+      q,
+    });
+    return c.json({ products });
+  })
+  .get("/:productSlug", async (c) => {
+    const slug = requireParam(c, "slug");
+    const productSlug = c.req.param("productSlug");
+    const store = await getStoreService(c).getBySlug(slug);
+    const product = await getProductService(c).getPublicBySlug(
+      store.id,
+      productSlug
+    );
+    const preorderBatches =
+      product.type === "preorder"
+        ? await getPreorderBatchService(c).listPublicByProduct(
+            store.id,
+            product.id
+          )
+        : [];
 
-publicProductsRoutes.get("/", async (c) => {
-  const slug = c.req.param("slug")!;
-  const type = c.req.query("type") || undefined;
-  const productTypeId = c.req.query("productTypeId") || undefined;
-  const tag = c.req.query("tag") || undefined;
-  const q = c.req.query("q") || undefined;
-  const { storeService, productService } = getPublicServices(c);
-  const store = await storeService.getBySlug(slug);
-  const products = await productService.listPublicByStore(store.id, {
-    type,
-    productTypeId,
-    tag,
-    q,
+    return c.json({
+      store,
+      product,
+      preorder_batches: preorderBatches,
+    });
   });
-  return c.json({ products });
-});
-
-publicProductsRoutes.get("/:productSlug", async (c) => {
-  const slug = c.req.param("slug")!;
-  const productSlug = c.req.param("productSlug");
-  const { storeService, productService, batchService } = getPublicServices(c);
-
-  const store = await storeService.getBySlug(slug);
-  const product = await productService.getPublicBySlug(store.id, productSlug);
-  const preorderBatches =
-    product.type === "preorder"
-      ? await batchService.listPublicByProduct(store.id, product.id)
-      : [];
-
-  return c.json({
-    store,
-    product,
-    preorder_batches: preorderBatches,
-  });
-});

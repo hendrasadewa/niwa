@@ -1,15 +1,13 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../../../../../types/env";
-import { getAdminServices } from "../../../services";
+import { requireParam } from "../../../../params";
+import { getProductService } from "../../../../services";
 
-export const productAuditLogsRoutes = new Hono<AppEnv>();
-
-productAuditLogsRoutes.get("/", async (c) => {
+export const productAuditLogsRoutes = new Hono<AppEnv>().get("/", async (c) => {
   const user = c.get("user")!;
-  const storeId = c.req.param("storeId")!;
-  const productId = c.req.param("productId")!;
-  const { productService } = getAdminServices(c);
-  const audit_logs = await productService.listProductAuditLogs(
+  const storeId = requireParam(c, "storeId");
+  const productId = requireParam(c, "productId");
+  const audit_logs = await getProductService(c).listProductAuditLogs(
     storeId,
     productId,
     user

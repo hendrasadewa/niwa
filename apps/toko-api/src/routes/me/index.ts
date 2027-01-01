@@ -1,18 +1,12 @@
 import { Hono } from "hono";
 import { authMiddleware } from "../../middlewares/auth";
-import { createStoreRepo } from "../../repositories/store";
-import { createStoreService } from "../../services/store";
 import type { AppEnv } from "../../types/env";
+import { getStoreService } from "../services";
 
-export const meRoutes = new Hono<AppEnv>();
-
-meRoutes.use("*", authMiddleware);
-
-meRoutes.get("/", async (c) => {
-  const user = c.get("user")!;
-  const storeService = createStoreService({
-    storeRepo: createStoreRepo(c.get("db")),
+export const meRoutes = new Hono<AppEnv>()
+  .use("*", authMiddleware)
+  .get("/", async (c) => {
+    const user = c.get("user")!;
+    const stores = await getStoreService(c).listOwnedStores(user);
+    return c.json({ user, stores });
   });
-  const stores = await storeService.listOwnedStores(user);
-  return c.json({ user, stores });
-});

@@ -5,62 +5,51 @@ import {
   UpdateCatalogProductTypeSchema,
   validate,
 } from "../../../../validators";
-import { getAdminServices } from "../../services";
+import { requireParam } from "../../../params";
+import { getProductTypeService } from "../../../services";
 
-export const storeProductTypesRoutes = new Hono<AppEnv>();
-
-storeProductTypesRoutes.get("/", async (c) => {
-  const user = c.get("user")!;
-  const storeId = c.req.param("storeId")!;
-  const { productTypeService } = getAdminServices(c);
-  const product_types = await productTypeService.listAdminForStore(
-    storeId,
-    user
-  );
-  return c.json({ product_types });
-});
-
-storeProductTypesRoutes.post(
-  "/",
-  validate("json", CreateCatalogProductTypeSchema),
-  async (c) => {
+export const storeProductTypesRoutes = new Hono<AppEnv>()
+  .get("/", async (c) => {
     const user = c.get("user")!;
-    const storeId = c.req.param("storeId")!;
+    const storeId = requireParam(c, "storeId");
+    const product_types = await getProductTypeService(c).listAdminForStore(
+      storeId,
+      user
+    );
+    return c.json({ product_types });
+  })
+  .post("/", validate("json", CreateCatalogProductTypeSchema), async (c) => {
+    const user = c.get("user")!;
+    const storeId = requireParam(c, "storeId");
     const body = c.req.valid("json");
-    const { productTypeService } = getAdminServices(c);
-    const product_type = await productTypeService.createCustomType(
+    const product_type = await getProductTypeService(c).createCustomType(
       storeId,
       user,
       body
     );
     return c.json({ product_type }, 201);
-  }
-);
-
-storeProductTypesRoutes.patch(
-  "/:typeId",
-  validate("json", UpdateCatalogProductTypeSchema),
-  async (c) => {
+  })
+  .patch(
+    "/:typeId",
+    validate("json", UpdateCatalogProductTypeSchema),
+    async (c) => {
+      const user = c.get("user")!;
+      const storeId = requireParam(c, "storeId");
+      const typeId = c.req.param("typeId");
+      const body = c.req.valid("json");
+      const product_type = await getProductTypeService(c).updateCustomType(
+        storeId,
+        typeId,
+        user,
+        body
+      );
+      return c.json({ product_type });
+    }
+  )
+  .delete("/:typeId", async (c) => {
     const user = c.get("user")!;
-    const storeId = c.req.param("storeId")!;
+    const storeId = requireParam(c, "storeId");
     const typeId = c.req.param("typeId");
-    const body = c.req.valid("json");
-    const { productTypeService } = getAdminServices(c);
-    const product_type = await productTypeService.updateCustomType(
-      storeId,
-      typeId,
-      user,
-      body
-    );
-    return c.json({ product_type });
-  }
-);
-
-storeProductTypesRoutes.delete("/:typeId", async (c) => {
-  const user = c.get("user")!;
-  const storeId = c.req.param("storeId")!;
-  const typeId = c.req.param("typeId");
-  const { productTypeService } = getAdminServices(c);
-  await productTypeService.deleteCustomType(storeId, typeId, user);
-  return c.json({ deleted: true });
-});
+    await getProductTypeService(c).deleteCustomType(storeId, typeId, user);
+    return c.json({ deleted: true });
+  });

@@ -5,54 +5,52 @@ import {
   UpdateOrderStatusSchema,
   validate,
 } from "../../../../../validators";
-import { getAdminServices } from "../../../services";
+import { requireParam } from "../../../../params";
+import { getOrderService } from "../../../../services";
 import { orderShipmentsRoutes } from "./shipments";
 
-export const storeOrdersRoutes = new Hono<AppEnv>();
-
-storeOrdersRoutes.get("/", async (c) => {
-  const user = c.get("user")!;
-  const storeId = c.req.param("storeId")!;
-  const status = c.req.query("status");
-  const { orderService } = getAdminServices(c);
-  const orders = await orderService.listAdminOrders(
-    storeId,
-    user,
-    status ? { status } : undefined
-  );
-  return c.json({ orders });
-});
-
-storeOrdersRoutes.post("/", validate("json", ManualOrderSchema), async (c) => {
-  const user = c.get("user")!;
-  const storeId = c.req.param("storeId")!;
-  const body = c.req.valid("json");
-  const { orderService } = getAdminServices(c);
-  const order = await orderService.createManualOrder(storeId, user, body);
-  return c.json({ order }, 201);
-});
-
-storeOrdersRoutes.patch(
-  "/:orderId/status",
-  validate("json", UpdateOrderStatusSchema),
-  async (c) => {
+export const storeOrdersRoutes = new Hono<AppEnv>()
+  .get("/", async (c) => {
     const user = c.get("user")!;
-    const storeId = c.req.param("storeId")!;
-    const orderId = c.req.param("orderId");
-    const body = c.req.valid("json");
-    const { orderService } = getAdminServices(c);
-    const order = await orderService.updateOrderStatus(
+    const storeId = requireParam(c, "storeId");
+    const status = c.req.query("status");
+    const orders = await getOrderService(c).listAdminOrders(
       storeId,
-      orderId,
       user,
-      body.status,
-      {
-        trackingNumber: body.tracking_number,
-        courier: body.courier,
-      }
+      status ? { status } : undefined
     );
-    return c.json({ order });
-  }
-);
-
-storeOrdersRoutes.route("/:orderId/shipments", orderShipmentsRoutes);
+    return c.json({ orders });
+  })
+  .post("/", validate("json", ManualOrderSchema), async (c) => {
+    const user = c.get("user")!;
+    const storeId = requireParam(c, "storeId");
+    const body = c.req.valid("json");
+    const order = await getOrderService(c).createManualOrder(
+      storeId,
+      user,
+      body
+    );
+    return c.json({ order }, 201);
+  })
+  .patch(
+    "/:orderId/status",
+    validate("json", UpdateOrderStatusSchema),
+    async (c) => {
+      const user = c.get("user")!;
+      const storeId = requireParam(c, "storeId");
+      const orderId = c.req.param("orderId");
+      const body = c.req.valid("json");
+      const order = await getOrderService(c).updateOrderStatus(
+        storeId,
+        orderId,
+        user,
+        body.status,
+        {
+          trackingNumber: body.tracking_number,
+          courier: body.courier,
+        }
+      );
+      return c.json({ order });
+    }
+  )
+  .route("/:orderId/shipments", orderShipmentsRoutes);

@@ -5,59 +5,47 @@ import {
   UpdatePromotionSchema,
   validate,
 } from "../../../../validators";
-import { getAdminServices } from "../../services";
+import { requireParam } from "../../../params";
+import { getPromotionService } from "../../../services";
 
-export const storePromotionsRoutes = new Hono<AppEnv>();
-
-storePromotionsRoutes.get("/", async (c) => {
-  const user = c.get("user")!;
-  const storeId = c.req.param("storeId")!;
-  const { promotionService } = getAdminServices(c);
-  const promotions = await promotionService.listAdminByStore(storeId, user);
-  return c.json({ promotions });
-});
-
-storePromotionsRoutes.post(
-  "/",
-  validate("json", CreatePromotionSchema),
-  async (c) => {
+export const storePromotionsRoutes = new Hono<AppEnv>()
+  .get("/", async (c) => {
     const user = c.get("user")!;
-    const storeId = c.req.param("storeId")!;
+    const storeId = requireParam(c, "storeId");
+    const promotions = await getPromotionService(c).listAdminByStore(
+      storeId,
+      user
+    );
+    return c.json({ promotions });
+  })
+  .post("/", validate("json", CreatePromotionSchema), async (c) => {
+    const user = c.get("user")!;
+    const storeId = requireParam(c, "storeId");
     const body = c.req.valid("json");
-    const { promotionService } = getAdminServices(c);
-    const promotion = await promotionService.createPromotion(
+    const promotion = await getPromotionService(c).createPromotion(
       storeId,
       user,
       body
     );
     return c.json({ promotion }, 201);
-  }
-);
-
-storePromotionsRoutes.patch(
-  "/:promoId",
-  validate("json", UpdatePromotionSchema),
-  async (c) => {
+  })
+  .patch("/:promoId", validate("json", UpdatePromotionSchema), async (c) => {
     const user = c.get("user")!;
-    const storeId = c.req.param("storeId")!;
+    const storeId = requireParam(c, "storeId");
     const promoId = c.req.param("promoId");
     const body = c.req.valid("json");
-    const { promotionService } = getAdminServices(c);
-    const promotion = await promotionService.updatePromotion(
+    const promotion = await getPromotionService(c).updatePromotion(
       storeId,
       promoId,
       user,
       body
     );
     return c.json({ promotion });
-  }
-);
-
-storePromotionsRoutes.delete("/:promoId", async (c) => {
-  const user = c.get("user")!;
-  const storeId = c.req.param("storeId")!;
-  const promoId = c.req.param("promoId");
-  const { promotionService } = getAdminServices(c);
-  await promotionService.deletePromotion(storeId, promoId, user);
-  return c.json({ deleted: true });
-});
+  })
+  .delete("/:promoId", async (c) => {
+    const user = c.get("user")!;
+    const storeId = requireParam(c, "storeId");
+    const promoId = c.req.param("promoId");
+    await getPromotionService(c).deletePromotion(storeId, promoId, user);
+    return c.json({ deleted: true });
+  });
