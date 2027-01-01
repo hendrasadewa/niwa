@@ -26,6 +26,7 @@
     "@hono/zod-validator": "catalog:",
     "@niwa/api-core": "workspace:*",
     "@niwa/auth-validators": "workspace:*",
+    "@niwa/oauth": "workspace:*",
     "@simplewebauthn/server": "^13.1.1",
     "drizzle-orm": "catalog:",
     "hono": "catalog:",

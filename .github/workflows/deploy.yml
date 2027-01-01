@@ -58,6 +58,7 @@ jobs:
             auth_api:
               - 'apps/auth-api/**'
               - 'packages/api-core/**'
+              - 'packages/oauth/**'
               - 'packages/validators/auth/**'
             pustaka_api:
               - 'apps/pustaka-api/**'

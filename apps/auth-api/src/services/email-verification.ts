@@ -1,17 +1,27 @@
-import { AuthErrors } from "../errors/auth";
+import {
+  executeRequestPasswordReset,
+  executeResetPassword,
+  executeSendVerificationEmail,
+  executeVerifyEmail,
+} from "@niwa/oauth/application";
+import { createDrizzleIdpSessionRepository } from "../adapters/idp-session-repository";
+import {
+  createMailerPortAdapter,
+  cryptoTokenGenerator,
+  pbkdf2PasswordHasher,
+  sha256TokenHasher,
+  systemClock,
+  uuidGenerator,
+} from "../adapters/infra-ports";
+import { createDrizzleRefreshTokenRepository } from "../adapters/refresh-token-repository";
+import { createDrizzleUserRepository } from "../adapters/user-repository";
+import { createDrizzleVerificationTokenRepository } from "../adapters/verification-token-repository";
+import { mapOauthDomainError } from "../errors/map-domain-error";
 import type { IdpSessionRepo } from "../repositories/idp-sessions";
 import type { MailerRepo } from "../repositories/mailer";
 import type { RefreshTokenRepo } from "../repositories/refresh-tokens";
 import type { UserRepo } from "../repositories/users";
 import type { VerificationTokenRepo } from "../repositories/verification-tokens";
-import { hashPassword } from "../utils/password";
-import {
-  EMAIL_VERIFY_TOKEN_TTL_SECONDS,
-  PASSWORD_RESET_TOKEN_TTL_SECONDS,
-  VERIFICATION_RESEND_COOLDOWN_SECONDS,
-  generateRawVerificationToken,
-  hashToken,
-} from "../utils/token";
 
 export type EmailVerificationServiceDeps = {
   userRepo: UserRepo;
@@ -32,180 +42,102 @@ export function createEmailVerificationService({
   mailer,
   config,
 }: EmailVerificationServiceDeps) {
-  const baseUrl = config.authWebUrl.replace(/\/+$/, "");
+  const domainUserRepo = createDrizzleUserRepository(userRepo);
+  const domainVerificationRepo = createDrizzleVerificationTokenRepository(
+    verificationTokenRepo
+  );
+  const domainIdpSessionRepo =
+    createDrizzleIdpSessionRepository(idpSessionRepo);
+  const domainRefreshTokenRepo =
+    createDrizzleRefreshTokenRepository(refreshTokenRepo);
+  const mailerPort = createMailerPortAdapter(mailer);
 
   return {
     async sendVerificationEmail(input: {
       userId: string;
       enforceCooldown?: boolean;
     }): Promise<void> {
-      const user = await userRepo.findById(input.userId);
-      if (!user || !user.is_active) {
-        throw AuthErrors.userNotFoundOrInactive();
-      }
-      if (user.email_verified_at !== null) {
-        throw AuthErrors.emailAlreadyVerified();
-      }
-
-      const now = Math.floor(Date.now() / 1000);
-      if (input.enforceCooldown) {
-        const latest =
-          await verificationTokenRepo.findLatestByUserAndPurpose(
-            user.id,
-            "email_verify"
-          );
-        if (latest) {
-          const elapsed = now - latest.created_at;
-          if (elapsed < VERIFICATION_RESEND_COOLDOWN_SECONDS) {
-            throw AuthErrors.verificationResendRateLimited(
-              VERIFICATION_RESEND_COOLDOWN_SECONDS - elapsed
-            );
+      try {
+        await executeSendVerificationEmail(
+          {
+            userId: input.userId,
+            authWebUrl: config.authWebUrl,
+            enforceCooldown: input.enforceCooldown,
+          },
+          {
+            userRepo: domainUserRepo,
+            verificationTokenRepo: domainVerificationRepo,
+            mailer: mailerPort,
+            tokenGenerator: cryptoTokenGenerator,
+            tokenHasher: sha256TokenHasher,
+            ids: uuidGenerator,
+            clock: systemClock,
           }
-        }
+        );
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "auth" });
       }
-
-      await verificationTokenRepo.invalidateActiveForUserAndPurpose(
-        user.id,
-        "email_verify",
-        now
-      );
-
-      const rawToken = generateRawVerificationToken("email_verify");
-      const tokenHash = await hashToken(rawToken);
-
-      await verificationTokenRepo.create({
-        id: crypto.randomUUID(),
-        user_id: user.id,
-        purpose: "email_verify",
-        token_hash: tokenHash,
-        expires_at: now + EMAIL_VERIFY_TOKEN_TTL_SECONDS,
-        consumed_at: null,
-        created_at: now,
-      });
-
-      const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(rawToken)}`;
-      await mailer.sendVerificationEmail({
-        to: user.email,
-        name: user.name,
-        verifyUrl,
-      });
     },
 
     async verifyEmail(rawToken: string): Promise<{ email_verified_at: number }> {
-      const tokenHash = await hashToken(rawToken);
-      const record = await verificationTokenRepo.findByTokenHash(tokenHash);
-      const now = Math.floor(Date.now() / 1000);
-
-      if (
-        !record ||
-        record.purpose !== "email_verify" ||
-        record.consumed_at !== null ||
-        record.expires_at <= now
-      ) {
-        throw AuthErrors.invalidOrExpiredVerificationToken(
-          "Email verification link is invalid or has expired"
+      try {
+        const res = await executeVerifyEmail(
+          { rawToken },
+          {
+            userRepo: domainUserRepo,
+            verificationTokenRepo: domainVerificationRepo,
+            tokenHasher: sha256TokenHasher,
+            clock: systemClock,
+          }
         );
+        return { email_verified_at: res.emailVerifiedAt };
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "auth" });
       }
-
-      const user = await userRepo.findById(record.user_id);
-      if (!user || !user.is_active) {
-        throw AuthErrors.userNotFoundOrInactive();
-      }
-
-      await verificationTokenRepo.markConsumed(record.id, now);
-      const verifiedAt = user.email_verified_at ?? now;
-      if (user.email_verified_at === null) {
-        await userRepo.markEmailVerified(user.id, {
-          email_verified_at: verifiedAt,
-          updated_at: now,
-        });
-      }
-
-      return { email_verified_at: verifiedAt };
     },
 
     async requestPasswordReset(email: string): Promise<void> {
-      const normalizedEmail = email.toLowerCase();
-      const user = await userRepo.findByEmail(normalizedEmail);
-      // Always succeed silently if user does not exist or is inactive (anti-enumeration)
-      if (!user || !user.is_active) {
-        return;
-      }
-
-      const now = Math.floor(Date.now() / 1000);
-      const latest = await verificationTokenRepo.findLatestByUserAndPurpose(
-        user.id,
-        "password_reset"
+      await executeRequestPasswordReset(
+        {
+          email,
+          authWebUrl: config.authWebUrl,
+        },
+        {
+          userRepo: domainUserRepo,
+          verificationTokenRepo: domainVerificationRepo,
+          mailer: mailerPort,
+          tokenGenerator: cryptoTokenGenerator,
+          tokenHasher: sha256TokenHasher,
+          ids: uuidGenerator,
+          clock: systemClock,
+        }
       );
-      if (latest && now - latest.created_at < VERIFICATION_RESEND_COOLDOWN_SECONDS) {
-        // Silently absorb rapid duplicate requests without leaking account existence
-        return;
-      }
-
-      await verificationTokenRepo.invalidateActiveForUserAndPurpose(
-        user.id,
-        "password_reset",
-        now
-      );
-
-      const rawToken = generateRawVerificationToken("password_reset");
-      const tokenHash = await hashToken(rawToken);
-
-      await verificationTokenRepo.create({
-        id: crypto.randomUUID(),
-        user_id: user.id,
-        purpose: "password_reset",
-        token_hash: tokenHash,
-        expires_at: now + PASSWORD_RESET_TOKEN_TTL_SECONDS,
-        consumed_at: null,
-        created_at: now,
-      });
-
-      const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
-      await mailer.sendPasswordResetEmail({
-        to: user.email,
-        name: user.name,
-        resetUrl,
-      });
     },
 
     async resetPassword(input: {
       rawToken: string;
       newPassword: string;
     }): Promise<{ revoked_sessions: number }> {
-      const tokenHash = await hashToken(input.rawToken);
-      const record = await verificationTokenRepo.findByTokenHash(tokenHash);
-      const now = Math.floor(Date.now() / 1000);
-
-      if (
-        !record ||
-        record.purpose !== "password_reset" ||
-        record.consumed_at !== null ||
-        record.expires_at <= now
-      ) {
-        throw AuthErrors.invalidOrExpiredVerificationToken(
-          "Password reset link is invalid or has expired"
+      try {
+        const res = await executeResetPassword(
+          {
+            rawToken: input.rawToken,
+            newPassword: input.newPassword,
+          },
+          {
+            userRepo: domainUserRepo,
+            verificationTokenRepo: domainVerificationRepo,
+            idpSessionRepo: domainIdpSessionRepo,
+            refreshTokenRepo: domainRefreshTokenRepo,
+            passwordHasher: pbkdf2PasswordHasher,
+            tokenHasher: sha256TokenHasher,
+            clock: systemClock,
+          }
         );
+        return { revoked_sessions: res.revokedSessions };
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "auth" });
       }
-
-      const user = await userRepo.findById(record.user_id);
-      if (!user || !user.is_active) {
-        throw AuthErrors.userNotFoundOrInactive();
-      }
-
-      const newHash = await hashPassword(input.newPassword);
-      await userRepo.updatePassword(user.id, {
-        password_hash: newHash,
-        updated_at: now,
-      });
-      await verificationTokenRepo.markConsumed(record.id, now);
-
-      const [revokedSessions] = await Promise.all([
-        idpSessionRepo.revokeAllForUser(user.id, now),
-        refreshTokenRepo.revokeAllForUser(user.id, now),
-      ]);
-
-      return { revoked_sessions: revokedSessions };
     },
   };
 }

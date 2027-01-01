@@ -1,5 +1,17 @@
-import { AuthErrors } from "../errors/auth";
-import { SsoErrors } from "../errors/sso";
+import {
+  executeChangePassword,
+  executeLogoutAllSessions,
+  executeRevokeAppConsent,
+  executeRevokeIdpSession,
+  executeUpdateProfile,
+} from "@niwa/oauth/application";
+import { createDrizzleConsentRepository } from "../adapters/consent-repository";
+import { createDrizzleIdpSessionRepository } from "../adapters/idp-session-repository";
+import { pbkdf2PasswordHasher, systemClock } from "../adapters/infra-ports";
+import { createDrizzleRefreshTokenRepository } from "../adapters/refresh-token-repository";
+import { createDrizzleUserRepository } from "../adapters/user-repository";
+import { createDrizzleUserRoleRepository } from "../adapters/user-role-repository";
+import { mapOauthDomainError } from "../errors/map-domain-error";
 import type { ConsentRepo } from "../repositories/consents";
 import type { IdpSessionRepo } from "../repositories/idp-sessions";
 import type { RefreshTokenRepo } from "../repositories/refresh-tokens";
@@ -11,7 +23,6 @@ import type {
   ConnectedAppResponse,
 } from "../types/sso";
 import { parseJsonStringArray } from "../utils/origin";
-import { hashPassword, verifyPassword } from "../utils/password";
 
 export type AccountServiceDeps = {
   userRepo: UserRepo;
@@ -28,34 +39,43 @@ export function createAccountService({
   consentRepo,
   refreshTokenRepo,
 }: AccountServiceDeps) {
+  const domainUserRepo = createDrizzleUserRepository(userRepo);
+  const domainUserRoleRepo = createDrizzleUserRoleRepository(roleRepo);
+  const domainIdpSessionRepo =
+    createDrizzleIdpSessionRepository(idpSessionRepo);
+  const domainConsentRepo = createDrizzleConsentRepository(consentRepo);
+  const domainRefreshTokenRepo =
+    createDrizzleRefreshTokenRepository(refreshTokenRepo);
+
   return {
     async updateProfile(input: {
       currentUser: AuthUserResponse;
       name?: string;
       whatsapp_number?: string;
     }): Promise<{ user: AuthUserResponse }> {
-      const now = Math.floor(Date.now() / 1000);
-      const nextName = input.name ?? input.currentUser.name;
-      const nextWhatsapp =
-        input.whatsapp_number ?? input.currentUser.whatsapp_number;
-
-      await userRepo.updateProfile(input.currentUser.id, {
-        name: nextName,
-        whatsapp_number: nextWhatsapp,
-        updated_at: now,
-      });
-
-      const { app_roles, app_permissions } =
-        await roleRepo.getUserAppRolesAndPermissions(input.currentUser.id);
+      const res = await executeUpdateProfile(
+        {
+          userId: input.currentUser.id,
+          currentName: input.currentUser.name,
+          currentWhatsappNumber: input.currentUser.whatsapp_number,
+          name: input.name,
+          whatsappNumber: input.whatsapp_number,
+        },
+        {
+          userRepo: domainUserRepo,
+          userRoleRepo: domainUserRoleRepo,
+          clock: systemClock,
+        }
+      );
 
       return {
         user: {
           ...input.currentUser,
-          name: nextName,
-          whatsapp_number: nextWhatsapp,
-          app_roles,
-          app_permissions,
-          updated_at: now,
+          name: res.name,
+          whatsapp_number: res.whatsappNumber,
+          app_roles: res.appRoles,
+          app_permissions: res.appPermissions,
+          updated_at: res.updatedAt,
         },
       };
     },
@@ -67,47 +87,35 @@ export function createAccountService({
       currentSessionId?: string;
       revokeOtherSessions?: boolean;
     }): Promise<{ revoked_sessions: number }> {
-      const userRecord = await userRepo.findById(input.currentUser.id);
-      if (!userRecord || !userRecord.is_active) {
-        throw AuthErrors.userNotFoundOrInactive();
+      try {
+        const res = await executeChangePassword(
+          {
+            userId: input.currentUser.id,
+            currentPassword: input.currentPassword,
+            newPassword: input.newPassword,
+            revokeOtherSessions: input.revokeOtherSessions,
+            keepSessionId: input.currentSessionId,
+          },
+          {
+            userRepo: domainUserRepo,
+            refreshTokenRepo: domainRefreshTokenRepo,
+            idpSessionRepo: domainIdpSessionRepo,
+            passwordHasher: pbkdf2PasswordHasher,
+            clock: systemClock,
+          }
+        );
+        return { revoked_sessions: res.revokedSessions };
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "auth" });
       }
-
-      const isCurrentValid = await verifyPassword(
-        input.currentPassword,
-        userRecord.password_hash
-      );
-      if (!isCurrentValid) {
-        throw AuthErrors.invalidCurrentPassword();
-      }
-
-      const now = Math.floor(Date.now() / 1000);
-      const newHash = await hashPassword(input.newPassword);
-
-      await userRepo.updatePassword(input.currentUser.id, {
-        password_hash: newHash,
-        updated_at: now,
-      });
-
-      let revokedSessions = 0;
-      if (input.revokeOtherSessions !== false) {
-        revokedSessions = input.currentSessionId
-          ? await idpSessionRepo.revokeAllExcept(
-              input.currentUser.id,
-              input.currentSessionId,
-              now
-            )
-          : await idpSessionRepo.revokeAllForUser(input.currentUser.id, now);
-        await refreshTokenRepo.revokeAllForUser(input.currentUser.id, now);
-      }
-
-      return { revoked_sessions: revokedSessions };
     },
 
+    // CQRS-Lite direct read
     async listSessions(
       userId: string,
       currentSessionId?: string
     ): Promise<AccountSessionResponse[]> {
-      const now = Math.floor(Date.now() / 1000);
+      const now = systemClock.nowSeconds();
       const rows = await idpSessionRepo.listActiveByUser(userId, now);
       return rows.map((row) => ({
         id: row.id,
@@ -123,26 +131,32 @@ export function createAccountService({
     },
 
     async revokeSession(userId: string, sessionId: string): Promise<void> {
-      const now = Math.floor(Date.now() / 1000);
-      const revoked = await idpSessionRepo.revokeForUserById(
-        userId,
-        sessionId,
-        now
-      );
-      if (!revoked) {
-        throw SsoErrors.sessionNotFound();
+      try {
+        await executeRevokeIdpSession(
+          { userId, sessionId },
+          {
+            idpSessionRepo: domainIdpSessionRepo,
+            clock: systemClock,
+          }
+        );
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "sso" });
       }
     },
 
     async revokeAllSessions(userId: string): Promise<number> {
-      const now = Math.floor(Date.now() / 1000);
-      const [idpCount] = await Promise.all([
-        idpSessionRepo.revokeAllForUser(userId, now),
-        refreshTokenRepo.revokeAllForUser(userId, now),
-      ]);
-      return idpCount;
+      const res = await executeLogoutAllSessions(
+        { userId },
+        {
+          refreshTokenRepo: domainRefreshTokenRepo,
+          idpSessionRepo: domainIdpSessionRepo,
+          clock: systemClock,
+        }
+      );
+      return res.revokedIdpSessions;
     },
 
+    // CQRS-Lite direct read
     async listConnectedApps(userId: string): Promise<ConnectedAppResponse[]> {
       const [consents, { app_roles }] = await Promise.all([
         consentRepo.listActiveByUser(userId),
@@ -161,10 +175,16 @@ export function createAccountService({
     },
 
     async revokeAppConsent(userId: string, appId: string): Promise<void> {
-      const now = Math.floor(Date.now() / 1000);
-      const revoked = await consentRepo.revoke(userId, appId, now);
-      if (!revoked) {
-        throw SsoErrors.consentNotFound(appId);
+      try {
+        await executeRevokeAppConsent(
+          { userId, appId },
+          {
+            consentRepo: domainConsentRepo,
+            clock: systemClock,
+          }
+        );
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "sso" });
       }
     },
   };

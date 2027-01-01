@@ -7,13 +7,11 @@ import { aclPermissionsRoutes } from "./permissions";
 import { aclRolesRoutes } from "./roles";
 import { aclUsersRoutes } from "./users";
 
-export const aclRoutes = new Hono<AppEnv>();
-
-// Every ACL & Role Management endpoint requires an authenticated Platform Admin
-// holding an IdP-scoped (`auth-web`) token.
-aclRoutes.use("*", idpAuthMiddleware, requireAdmin);
-
-aclRoutes.route("/apps", aclAppsRoutes);
-aclRoutes.route("/roles", aclRolesRoutes);
-aclRoutes.route("/permissions", aclPermissionsRoutes);
-aclRoutes.route("/users", aclUsersRoutes);
+export const aclRoutes = new Hono<AppEnv>()
+  // Every ACL & Role Management endpoint requires an authenticated Platform Admin
+  // holding an IdP-scoped (`auth-web`) token.
+  .use("*", idpAuthMiddleware, requireAdmin)
+  .route("/apps", aclAppsRoutes)
+  .route("/roles", aclRolesRoutes)
+  .route("/permissions", aclPermissionsRoutes)
+  .route("/users", aclUsersRoutes);

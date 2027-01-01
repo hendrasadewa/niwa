@@ -1,9 +1,18 @@
-import { AuthErrors } from "../errors/auth";
+import {
+  executeGrantUserRole,
+  executeRevokeUserRole,
+  executeUpdateProfile,
+} from "@niwa/oauth/application";
+import { systemClock } from "../adapters/infra-ports";
+import { createDrizzleRoleRepository } from "../adapters/role-repository";
+import { createDrizzleUserRepository } from "../adapters/user-repository";
+import { createDrizzleUserRoleRepository } from "../adapters/user-role-repository";
+import { mapOauthDomainError } from "../errors/map-domain-error";
 import type { RoleRepo } from "../repositories/roles";
 import type { UserRepo } from "../repositories/users";
 import type { AuthUserResponse } from "../types/auth";
 import { signNiwaToken, type JwtSigningConfig } from "../utils/jwt";
-import { isUserAdmin } from "../utils/rbac";
+import { toAuthUserResponseFromRecord } from "./mappers/user";
 
 export type ProfileServiceConfig = {
   jwtSigning: JwtSigningConfig;
@@ -23,33 +32,38 @@ export function createProfileService({
   ensureSeeded,
   config,
 }: ProfileServiceDeps) {
+  const domainUserRepo = createDrizzleUserRepository(userRepo);
+  const domainRoleRepo = createDrizzleRoleRepository(roleRepo);
+  const domainUserRoleRepo = createDrizzleUserRoleRepository(roleRepo);
+
   return {
     async updateProfile(input: {
       currentUser: AuthUserResponse;
       name?: string;
       whatsapp_number?: string;
     }): Promise<{ user: AuthUserResponse; token: string; expires_in: number }> {
-      const now = Math.floor(Date.now() / 1000);
-      const nextName = input.name ?? input.currentUser.name;
-      const nextWhatsapp =
-        input.whatsapp_number ?? input.currentUser.whatsapp_number;
-
-      await userRepo.updateProfile(input.currentUser.id, {
-        name: nextName,
-        whatsapp_number: nextWhatsapp,
-        updated_at: now,
-      });
-
-      const { app_roles, app_permissions } =
-        await roleRepo.getUserAppRolesAndPermissions(input.currentUser.id);
+      const res = await executeUpdateProfile(
+        {
+          userId: input.currentUser.id,
+          currentName: input.currentUser.name,
+          currentWhatsappNumber: input.currentUser.whatsapp_number,
+          name: input.name,
+          whatsappNumber: input.whatsapp_number,
+        },
+        {
+          userRepo: domainUserRepo,
+          userRoleRepo: domainUserRoleRepo,
+          clock: systemClock,
+        }
+      );
 
       const updatedUser: AuthUserResponse = {
         ...input.currentUser,
-        name: nextName,
-        whatsapp_number: nextWhatsapp,
-        app_roles,
-        app_permissions,
-        updated_at: now,
+        name: res.name,
+        whatsapp_number: res.whatsappNumber,
+        app_roles: res.appRoles,
+        app_permissions: res.appPermissions,
+        updated_at: res.updatedAt,
       };
 
       const token = await signNiwaToken(updatedUser, config.jwtSigning, {
@@ -72,48 +86,33 @@ export function createProfileService({
       await ensureSeeded();
 
       const targetUserId = input.user_id ?? input.caller.id;
-      const callerIsAdmin = isUserAdmin(input.caller, input.app_id);
-
-      if (!callerIsAdmin) {
-        throw AuthErrors.adminRequiredForGrant();
+      let granted;
+      try {
+        granted = await executeGrantUserRole(
+          {
+            targetUserId,
+            appId: input.app_id,
+            roleName: input.role,
+            callerAppRoles: input.caller.app_roles,
+            requireActiveTarget: true,
+            enforceCallerAdminCheck: true,
+          },
+          {
+            userLookup: domainUserRepo,
+            roleRepo: domainRoleRepo,
+            userRoleRepo: domainUserRoleRepo,
+          }
+        );
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "auth" });
       }
 
-      const targetRole = await roleRepo.findByAppAndName(
-        input.app_id,
-        input.role
+      const targetRecord = await userRepo.findById(targetUserId);
+      const updatedUser = toAuthUserResponseFromRecord(
+        targetRecord!,
+        granted.appRoles,
+        granted.appPermissions
       );
-      if (!targetRole) {
-        throw AuthErrors.roleNotFoundForApp(input.app_id, input.role);
-      }
-
-      const targetUser = await userRepo.findById(targetUserId);
-      if (!targetUser || !targetUser.is_active) {
-        throw AuthErrors.targetUserNotFound("Target user not found or inactive");
-      }
-
-      await roleRepo.assignUserAppRoles([
-        {
-          user_id: targetUser.id,
-          app_id: targetRole.app_id,
-          role_id: targetRole.id,
-        },
-      ]);
-
-      const { app_roles, app_permissions } =
-        await roleRepo.getUserAppRolesAndPermissions(targetUser.id);
-
-      const updatedUser: AuthUserResponse = {
-        id: targetUser.id,
-        email: targetUser.email,
-        name: targetUser.name,
-        whatsapp_number: targetUser.whatsapp_number,
-        is_active: targetUser.is_active,
-        email_verified_at: targetUser.email_verified_at ?? null,
-        app_roles,
-        app_permissions,
-        created_at: targetUser.created_at,
-        updated_at: targetUser.updated_at,
-      };
 
       const token = await signNiwaToken(updatedUser, config.jwtSigning, {
         ttlSeconds: config.accessTokenTtl,
@@ -134,49 +133,34 @@ export function createProfileService({
     }): Promise<{ user: AuthUserResponse }> {
       await ensureSeeded();
 
-      if (!isUserAdmin(input.caller, input.app_id)) {
-        throw AuthErrors.adminRequiredForRevoke();
+      let revoked;
+      try {
+        revoked = await executeRevokeUserRole(
+          {
+            callerId: input.caller.id,
+            callerAppRoles: input.caller.app_roles,
+            targetUserId: input.user_id,
+            appId: input.app_id,
+            roleName: input.role,
+            enforceCallerAdminCheck: true,
+          },
+          {
+            userLookup: domainUserRepo,
+            roleRepo: domainRoleRepo,
+            userRoleRepo: domainUserRoleRepo,
+          }
+        );
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "auth" });
       }
 
-      if (input.user_id === input.caller.id && input.role === "admin") {
-        throw AuthErrors.cannotRevokeOwnAdmin();
-      }
-
-      const targetRole = await roleRepo.findByAppAndName(
-        input.app_id,
-        input.role
-      );
-      if (!targetRole) {
-        throw AuthErrors.roleNotFoundForApp(input.app_id, input.role);
-      }
-
-      const targetUser = await userRepo.findById(input.user_id);
-      if (!targetUser) {
-        throw AuthErrors.targetUserNotFound();
-      }
-
-      await roleRepo.revokeUserAppRole(
-        targetUser.id,
-        targetRole.app_id,
-        targetRole.id
-      );
-
-      const { app_roles, app_permissions } =
-        await roleRepo.getUserAppRolesAndPermissions(targetUser.id);
-
+      const targetRecord = await userRepo.findById(input.user_id);
       return {
-        user: {
-          id: targetUser.id,
-          email: targetUser.email,
-          name: targetUser.name,
-          whatsapp_number: targetUser.whatsapp_number,
-          is_active: targetUser.is_active,
-          email_verified_at: targetUser.email_verified_at ?? null,
-          app_roles,
-          app_permissions,
-          created_at: targetUser.created_at,
-          updated_at: targetUser.updated_at,
-        },
+        user: toAuthUserResponseFromRecord(
+          targetRecord!,
+          revoked.appRoles,
+          revoked.appPermissions
+        ),
       };
     },
   };

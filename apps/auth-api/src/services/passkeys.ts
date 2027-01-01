@@ -1,13 +1,18 @@
 import {
-  generateAuthenticationOptions,
-  generateRegistrationOptions,
-  verifyAuthenticationResponse,
-  verifyRegistrationResponse,
-  type AuthenticationResponseJSON,
-  type AuthenticatorTransportFuture,
-  type RegistrationResponseJSON,
-} from "@simplewebauthn/server";
-import { AuthErrors } from "../errors/auth";
+  executeDeletePasskey,
+  executeRenamePasskey,
+  executeStartPasskeyLogin,
+  executeStartPasskeyRegistration,
+  executeVerifyPasskeyLogin,
+  executeVerifyPasskeyRegistration,
+} from "@niwa/oauth/application";
+import type { PasskeyCredential } from "@niwa/oauth/domain/passkeys";
+import { systemClock, uuidGenerator } from "../adapters/infra-ports";
+import { createDrizzlePasskeyRepository } from "../adapters/passkey-repository";
+import { createDrizzleUserRepository } from "../adapters/user-repository";
+import { createDrizzleUserRoleRepository } from "../adapters/user-role-repository";
+import { createSimpleWebAuthnAdapter } from "../adapters/webauthn-adapter";
+import { mapOauthDomainError } from "../errors/map-domain-error";
 import type { RoleRepo } from "../repositories/roles";
 import type { UserRepo } from "../repositories/users";
 import type {
@@ -16,12 +21,8 @@ import type {
 } from "../repositories/webauthn";
 import type { AuthUserResponse } from "../types/auth";
 import { parseJsonStringArray } from "../utils/origin";
-import {
-  WEBAUTHN_CHALLENGE_TTL_SECONDS,
-  base64UrlToUint8Array,
-  uint8ArrayToBase64Url,
-  type ResolvedWebAuthnConfig,
-} from "../utils/webauthn";
+import type { ResolvedWebAuthnConfig } from "../utils/webauthn";
+import { toAuthUserResponseFromDomain } from "./mappers/user";
 
 export type PasskeyResponse = {
   id: string;
@@ -40,7 +41,9 @@ export type PasskeyServiceDeps = {
   config: ResolvedWebAuthnConfig;
 };
 
-function toPasskeyResponse(record: WebAuthnCredentialRecord): PasskeyResponse {
+function toPasskeyResponseFromRecord(
+  record: WebAuthnCredentialRecord
+): PasskeyResponse {
   return {
     id: record.id,
     name: record.name,
@@ -52,53 +55,53 @@ function toPasskeyResponse(record: WebAuthnCredentialRecord): PasskeyResponse {
   };
 }
 
+function toPasskeyResponseFromDomain(
+  credential: PasskeyCredential
+): PasskeyResponse {
+  return {
+    id: credential.id,
+    name: credential.name,
+    device_type: credential.deviceType,
+    backed_up: credential.backedUp,
+    transports: [...credential.transports],
+    created_at: credential.createdAt,
+    last_used_at: credential.lastUsedAt,
+  };
+}
+
 export function createPasskeyService({
   userRepo,
   roleRepo,
   webauthnRepo,
   config,
 }: PasskeyServiceDeps) {
+  const domainUserRepo = createDrizzleUserRepository(userRepo);
+  const domainUserRoleRepo = createDrizzleUserRoleRepository(roleRepo);
+  const domainPasskeyRepo = createDrizzlePasskeyRepository(webauthnRepo);
+  const webauthn = createSimpleWebAuthnAdapter(config);
+
   return {
+    // CQRS-Lite direct read
     async listPasskeys(userId: string): Promise<PasskeyResponse[]> {
       const rows = await webauthnRepo.listCredentialsByUser(userId);
-      return rows.map(toPasskeyResponse);
+      return rows.map(toPasskeyResponseFromRecord);
     },
 
     async startRegistration(user: AuthUserResponse) {
-      const existing = await webauthnRepo.listCredentialsByUser(user.id);
-
-      const options = await generateRegistrationOptions({
-        rpName: config.rpName,
-        rpID: config.rpID,
-        userID: new TextEncoder().encode(user.id),
-        userName: user.email,
-        userDisplayName: user.name,
-        attestationType: "none",
-        excludeCredentials: existing.map((cred) => ({
-          id: cred.id,
-          transports: parseJsonStringArray(
-            cred.transports
-          ) as AuthenticatorTransportFuture[],
-        })),
-        authenticatorSelection: {
-          residentKey: "preferred",
-          userVerification: "preferred",
+      const res = await executeStartPasskeyRegistration(
+        {
+          userId: user.id,
+          userEmail: user.email,
+          userDisplayName: user.name,
         },
-      });
-
-      const now = Math.floor(Date.now() / 1000);
-      const challengeId = crypto.randomUUID();
-      await webauthnRepo.createChallenge({
-        id: challengeId,
-        user_id: user.id,
-        challenge: options.challenge,
-        purpose: "register",
-        expires_at: now + WEBAUTHN_CHALLENGE_TTL_SECONDS,
-        consumed_at: null,
-        created_at: now,
-      });
-
-      return { challenge_id: challengeId, options };
+        {
+          passkeyRepo: domainPasskeyRepo,
+          webauthn,
+          ids: uuidGenerator,
+          clock: systemClock,
+        }
+      );
+      return { challenge_id: res.challengeId, options: res.options };
     },
 
     async verifyRegistration(input: {
@@ -107,72 +110,24 @@ export function createPasskeyService({
       name?: string;
       response: Record<string, unknown>;
     }): Promise<{ passkey: PasskeyResponse }> {
-      const challengeRow = await webauthnRepo.findChallengeById(
-        input.challengeId
-      );
-      const now = Math.floor(Date.now() / 1000);
-
-      if (
-        !challengeRow ||
-        challengeRow.purpose !== "register" ||
-        challengeRow.user_id !== input.user.id ||
-        challengeRow.consumed_at !== null ||
-        challengeRow.expires_at <= now
-      ) {
-        throw AuthErrors.passkeyChallengeInvalid();
-      }
-
-      let verification;
       try {
-        verification = await verifyRegistrationResponse({
-          response: input.response as unknown as RegistrationResponseJSON,
-          expectedChallenge: challengeRow.challenge,
-          expectedOrigin: config.expectedOrigin,
-          expectedRPID: config.rpID,
-          requireUserVerification: true,
-        });
-      } catch {
-        throw AuthErrors.passkeyVerificationFailed(
-          "Could not verify passkey registration"
+        const created = await executeVerifyPasskeyRegistration(
+          {
+            userId: input.user.id,
+            challengeId: input.challengeId,
+            name: input.name,
+            response: input.response,
+          },
+          {
+            passkeyRepo: domainPasskeyRepo,
+            webauthn,
+            clock: systemClock,
+          }
         );
+        return { passkey: toPasskeyResponseFromDomain(created) };
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "auth" });
       }
-
-      if (!verification.verified || !verification.registrationInfo) {
-        throw AuthErrors.passkeyVerificationFailed(
-          "Passkey registration was not verified"
-        );
-      }
-
-      const { credential, credentialDeviceType, credentialBackedUp } =
-        verification.registrationInfo;
-
-      const duplicate = await webauthnRepo.findCredentialById(credential.id);
-      if (duplicate) {
-        throw AuthErrors.passkeyAlreadyRegistered();
-      }
-
-      await webauthnRepo.markChallengeConsumed(challengeRow.id, now);
-
-      const label =
-        input.name?.trim() ||
-        (credentialDeviceType === "multiDevice"
-          ? "Synced Passkey"
-          : "Security Key");
-
-      const created = await webauthnRepo.createCredential({
-        id: credential.id,
-        user_id: input.user.id,
-        public_key: uint8ArrayToBase64Url(credential.publicKey),
-        counter: credential.counter,
-        transports: JSON.stringify(credential.transports ?? []),
-        device_type: credentialDeviceType,
-        backed_up: credentialBackedUp,
-        name: label,
-        created_at: now,
-        last_used_at: null,
-      });
-
-      return { passkey: toPasskeyResponse(created) };
     },
 
     async renamePasskey(input: {
@@ -180,149 +135,62 @@ export function createPasskeyService({
       passkeyId: string;
       name: string;
     }): Promise<{ passkey: PasskeyResponse }> {
-      const updated = await webauthnRepo.renameCredentialForUser(
-        input.passkeyId,
-        input.userId,
-        input.name
-      );
-      if (!updated) {
-        throw AuthErrors.passkeyNotFound();
+      try {
+        const updated = await executeRenamePasskey(input, {
+          passkeyRepo: domainPasskeyRepo,
+        });
+        return { passkey: toPasskeyResponseFromDomain(updated) };
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "auth" });
       }
-      const row = await webauthnRepo.findCredentialByIdAndUser(
-        input.passkeyId,
-        input.userId
-      );
-      if (!row) {
-        throw AuthErrors.passkeyNotFound();
-      }
-      return { passkey: toPasskeyResponse(row) };
     },
 
     async deletePasskey(input: {
       userId: string;
       passkeyId: string;
     }): Promise<void> {
-      const deleted = await webauthnRepo.deleteCredentialForUser(
-        input.passkeyId,
-        input.userId
-      );
-      if (!deleted) {
-        throw AuthErrors.passkeyNotFound();
+      try {
+        await executeDeletePasskey(input, {
+          passkeyRepo: domainPasskeyRepo,
+        });
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "auth" });
       }
     },
 
     async startLogin(_email?: string) {
-      // Rely on discoverable credentials (resident keys) and omit
-      // `allowCredentials` so unauthenticated callers cannot enumerate
-      // registered email addresses or harvest credential IDs.
-      const options = await generateAuthenticationOptions({
-        rpID: config.rpID,
-        userVerification: "required",
+      const res = await executeStartPasskeyLogin({
+        passkeyRepo: domainPasskeyRepo,
+        webauthn,
+        ids: uuidGenerator,
+        clock: systemClock,
       });
-
-      const now = Math.floor(Date.now() / 1000);
-      const challengeId = crypto.randomUUID();
-      await webauthnRepo.createChallenge({
-        id: challengeId,
-        user_id: null,
-        challenge: options.challenge,
-        purpose: "authenticate",
-        expires_at: now + WEBAUTHN_CHALLENGE_TTL_SECONDS,
-        consumed_at: null,
-        created_at: now,
-      });
-
-      return { challenge_id: challengeId, options };
+      return { challenge_id: res.challengeId, options: res.options };
     },
 
     async verifyLogin(input: {
       challengeId: string;
       response: Record<string, unknown>;
     }): Promise<{ user: AuthUserResponse }> {
-      const challengeRow = await webauthnRepo.findChallengeById(
-        input.challengeId
-      );
-      const now = Math.floor(Date.now() / 1000);
-
-      if (
-        !challengeRow ||
-        challengeRow.purpose !== "authenticate" ||
-        challengeRow.consumed_at !== null ||
-        challengeRow.expires_at <= now
-      ) {
-        throw AuthErrors.passkeyChallengeInvalid();
-      }
-
-      const authResponse =
-        input.response as unknown as AuthenticationResponseJSON;
-      if (!authResponse || typeof authResponse.id !== "string") {
-        throw AuthErrors.passkeyVerificationFailed();
-      }
-
-      const credentialRecord = await webauthnRepo.findCredentialById(
-        authResponse.id
-      );
-      if (!credentialRecord) {
-        throw AuthErrors.passkeyVerificationFailed(
-          "No account found for this passkey"
-        );
-      }
-
-      const userRecord = await userRepo.findById(credentialRecord.user_id);
-      if (!userRecord || !userRecord.is_active) {
-        throw AuthErrors.userNotFoundOrInactive();
-      }
-
-      let verification;
       try {
-        verification = await verifyAuthenticationResponse({
-          response: authResponse,
-          expectedChallenge: challengeRow.challenge,
-          expectedOrigin: config.expectedOrigin,
-          expectedRPID: config.rpID,
-          requireUserVerification: true,
-          credential: {
-            id: credentialRecord.id,
-            publicKey: base64UrlToUint8Array(credentialRecord.public_key),
-            counter: credentialRecord.counter,
-            transports: parseJsonStringArray(
-              credentialRecord.transports
-            ) as AuthenticatorTransportFuture[],
-          },
+        const res = await executeVerifyPasskeyLogin(input, {
+          userRepo: domainUserRepo,
+          userRoleRepo: domainUserRoleRepo,
+          passkeyRepo: domainPasskeyRepo,
+          webauthn,
+          clock: systemClock,
         });
-      } catch {
-        throw AuthErrors.passkeyVerificationFailed();
+
+        return {
+          user: toAuthUserResponseFromDomain(
+            res.user,
+            res.appRoles,
+            res.appPermissions
+          ),
+        };
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "auth" });
       }
-
-      if (!verification.verified) {
-        throw AuthErrors.passkeyVerificationFailed();
-      }
-
-      await Promise.all([
-        webauthnRepo.markChallengeConsumed(challengeRow.id, now),
-        webauthnRepo.updateCounterAndLastUsed(credentialRecord.id, {
-          counter: verification.authenticationInfo.newCounter,
-          last_used_at: now,
-        }),
-      ]);
-
-      const { app_roles, app_permissions } =
-        await roleRepo.getUserAppRolesAndPermissions(userRecord.id);
-
-      const user: AuthUserResponse = {
-        id: userRecord.id,
-        email: userRecord.email,
-        name: userRecord.name,
-        whatsapp_number: userRecord.whatsapp_number,
-        is_active: userRecord.is_active,
-        email_verified_at: userRecord.email_verified_at ?? null,
-        app_roles,
-        app_permissions,
-        created_at: userRecord.created_at,
-        updated_at: userRecord.updated_at,
-      };
-
-      return { user };
     },
   };
 }

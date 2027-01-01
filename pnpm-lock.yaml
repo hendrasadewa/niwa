@@ -139,6 +139,9 @@ importers:
       '@niwa/auth-validators':
         specifier: workspace:*
         version: link:../../packages/validators/auth
+      '@niwa/oauth':
+        specifier: workspace:*
+        version: link:../../packages/oauth
       '@simplewebauthn/server':
         specifier: ^13.1.1
         version: 13.3.3
@@ -802,6 +805,12 @@ importers:
         version: 5.9.3
 
   packages/media:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
+  packages/oauth:
     devDependencies:
       typescript:
         specifier: 'catalog:'

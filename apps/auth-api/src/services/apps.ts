@@ -1,4 +1,11 @@
-import { AclErrors } from "../errors/acl";
+import {
+  executeCreateApp,
+  executeUpdateApp,
+} from "@niwa/oauth/application";
+import type { RegisteredApp } from "@niwa/oauth/domain/rbac";
+import { createDrizzleAppRepository } from "../adapters/app-repository";
+import { createDrizzleRoleRepository } from "../adapters/role-repository";
+import { mapOauthDomainError } from "../errors/map-domain-error";
 import type { AppRecord, AppRepo } from "../repositories/apps";
 import type { PermissionRepo } from "../repositories/permissions";
 import type { RoleRepo } from "../repositories/roles";
@@ -31,6 +38,25 @@ function mapAppRecord(
   };
 }
 
+function mapDomainApp(
+  app: RegisteredApp,
+  roles: AppWithRbac["roles"],
+  permissions: AppWithRbac["permissions"]
+): AppWithRbac {
+  return {
+    id: app.id,
+    name: app.name,
+    description: app.description,
+    allowed_origins: [...app.allowedOrigins],
+    allowed_redirect_uris: [...app.allowedRedirectUris],
+    default_role_name: app.defaultRoleName,
+    require_consent: app.requireConsent,
+    icon_url: app.iconUrl,
+    roles,
+    permissions,
+  };
+}
+
 export function createAppService({
   appRepo,
   roleRepo,
@@ -38,6 +64,7 @@ export function createAppService({
   ensureSeeded,
 }: AppServiceDeps) {
   return {
+    // CQRS-Lite direct read
     async listApps(appId?: string): Promise<AppWithRbac[]> {
       await ensureSeeded();
 
@@ -74,48 +101,38 @@ export function createAppService({
     }): Promise<AppWithRbac> {
       await ensureSeeded();
 
-      const existing = await appRepo.findById(input.id);
-      if (existing) {
-        throw AclErrors.appAlreadyExists(input.id);
+      try {
+        const { app, defaultRoles } = await executeCreateApp(
+          {
+            id: input.id,
+            name: input.name,
+            description: input.description,
+            allowedOrigins: input.allowed_origins,
+            allowedRedirectUris: input.allowed_redirect_uris,
+            defaultRoleName: input.default_role_name,
+            requireConsent: input.require_consent,
+            iconUrl: input.icon_url,
+          },
+          {
+            appRepo: createDrizzleAppRepository(appRepo),
+            roleRepo: createDrizzleRoleRepository(roleRepo),
+          }
+        );
+
+        return mapDomainApp(
+          app,
+          defaultRoles.map((r) => ({
+            id: r.id,
+            app_id: r.appId,
+            name: r.name,
+            description: r.description,
+            permissions: [],
+          })),
+          []
+        );
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "acl" });
       }
-
-      const newApp = await appRepo.create({
-        id: input.id,
-        name: input.name,
-        description: input.description,
-        allowed_origins: JSON.stringify(input.allowed_origins ?? []),
-        allowed_redirect_uris: JSON.stringify(
-          input.allowed_redirect_uris ?? []
-        ),
-        default_role_name:
-          input.default_role_name !== undefined
-            ? input.default_role_name
-            : "member",
-        require_consent: input.require_consent ?? true,
-        icon_url: input.icon_url ?? null,
-      });
-
-      const defaultAppRoles = [
-        {
-          id: `${input.id}:role-admin`,
-          app_id: input.id,
-          name: "admin",
-          description: `Administrator role for ${input.name}`,
-        },
-        {
-          id: `${input.id}:role-member`,
-          app_id: input.id,
-          name: "member",
-          description: `Default member role for ${input.name}`,
-        },
-      ];
-      await roleRepo.createManyIgnoreConflicts(defaultAppRoles);
-
-      return mapAppRecord(
-        newApp,
-        defaultAppRoles.map((r) => ({ ...r, permissions: [] })),
-        []
-      );
     },
 
     async updateApp(
@@ -132,37 +149,23 @@ export function createAppService({
     ): Promise<AppWithRbac> {
       await ensureSeeded();
 
-      const existing = await appRepo.findById(appId);
-      if (!existing) {
-        throw AclErrors.appNotFound(appId);
-      }
-
-      const updated = await appRepo.update(appId, {
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.description !== undefined
-          ? { description: input.description }
-          : {}),
-        ...(input.allowed_origins !== undefined
-          ? { allowed_origins: JSON.stringify(input.allowed_origins) }
-          : {}),
-        ...(input.allowed_redirect_uris !== undefined
-          ? {
-              allowed_redirect_uris: JSON.stringify(
-                input.allowed_redirect_uris
-              ),
-            }
-          : {}),
-        ...(input.default_role_name !== undefined
-          ? { default_role_name: input.default_role_name }
-          : {}),
-        ...(input.require_consent !== undefined
-          ? { require_consent: input.require_consent }
-          : {}),
-        ...(input.icon_url !== undefined ? { icon_url: input.icon_url } : {}),
-      });
-
-      if (!updated) {
-        throw AclErrors.appNotFound(appId);
+      let updated: RegisteredApp;
+      try {
+        updated = await executeUpdateApp(
+          {
+            appId,
+            name: input.name,
+            description: input.description,
+            allowedOrigins: input.allowed_origins,
+            allowedRedirectUris: input.allowed_redirect_uris,
+            defaultRoleName: input.default_role_name,
+            requireConsent: input.require_consent,
+            iconUrl: input.icon_url,
+          },
+          { appRepo: createDrizzleAppRepository(appRepo) }
+        );
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "acl" });
       }
 
       const [roleRows, permRows, permsByRoleId] = await Promise.all([
@@ -171,7 +174,7 @@ export function createAppService({
         roleRepo.listPermissionSlugsByRoleIds(),
       ]);
 
-      return mapAppRecord(
+      return mapDomainApp(
         updated,
         roleRows.map((r) => ({
           ...r,

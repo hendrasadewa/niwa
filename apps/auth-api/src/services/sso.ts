@@ -1,4 +1,22 @@
-import { SsoErrors } from "../errors/sso";
+import {
+  executeExchangeSsoToken,
+  executeIssueIdpSession,
+  executeRevokeIdpSession,
+  executeSubmitSsoConsent,
+} from "@niwa/oauth/application";
+import { createDrizzleAppRepository } from "../adapters/app-repository";
+import { createDrizzleConsentRepository } from "../adapters/consent-repository";
+import { createDrizzleIdpSessionRepository } from "../adapters/idp-session-repository";
+import {
+  createJwtAccessTokenSigner,
+  cryptoTokenGenerator,
+  sha256TokenHasher,
+  systemClock,
+  uuidGenerator,
+} from "../adapters/infra-ports";
+import { createDrizzleRoleRepository } from "../adapters/role-repository";
+import { createDrizzleUserRoleRepository } from "../adapters/user-role-repository";
+import { mapOauthDomainError } from "../errors/map-domain-error";
 import type { AppRepo } from "../repositories/apps";
 import type { ConsentRepo } from "../repositories/consents";
 import type { IdpSessionRepo } from "../repositories/idp-sessions";
@@ -9,9 +27,7 @@ import type {
   SsoConsentResponse,
   SsoTokenResponse,
 } from "../types/sso";
-import { signNiwaToken, type JwtSigningConfig } from "../utils/jwt";
-import { isValidRedirectUri, parseJsonStringArray } from "../utils/origin";
-import { generateRawSessionToken, hashToken } from "../utils/token";
+import type { JwtSigningConfig } from "../utils/jwt";
 
 export type SsoServiceConfig = {
   jwtSigning: JwtSigningConfig;
@@ -29,8 +45,6 @@ export type SsoServiceDeps = {
   config: SsoServiceConfig;
 };
 
-const DEFAULT_GRANTED_SCOPES = ["profile", "email", "roles"];
-
 export function createSsoService({
   appRepo,
   roleRepo,
@@ -39,6 +53,14 @@ export function createSsoService({
   ensureSeeded,
   config,
 }: SsoServiceDeps) {
+  const domainAppRepo = createDrizzleAppRepository(appRepo);
+  const domainRoleRepo = createDrizzleRoleRepository(roleRepo);
+  const domainUserRoleRepo = createDrizzleUserRoleRepository(roleRepo);
+  const domainIdpSessionRepo =
+    createDrizzleIdpSessionRepository(idpSessionRepo);
+  const domainConsentRepo = createDrizzleConsentRepository(consentRepo);
+  const tokenSigner = createJwtAccessTokenSigner(config.jwtSigning);
+
   return {
     async issueSessionForUser(input: {
       userId: string;
@@ -50,39 +72,36 @@ export function createSsoService({
       rawToken: string;
       maxAge: number;
     }> {
-      const id = crypto.randomUUID();
-      const rawToken = generateRawSessionToken();
-      const sessionHash = await hashToken(rawToken);
-      const now = Math.floor(Date.now() / 1000);
-      const expiresAt = now + config.idpSessionTtl;
-      const amr = input.amr && input.amr.length > 0 ? input.amr : ["pwd"];
-
-      await idpSessionRepo.create({
-        id,
-        user_id: input.userId,
-        session_hash: sessionHash,
-        amr: JSON.stringify(amr),
-        ip_address: input.ipAddress ? input.ipAddress.slice(0, 64) : null,
-        user_agent: input.userAgent ? input.userAgent.slice(0, 255) : null,
-        last_seen_at: now,
-        expires_at: expiresAt,
-        revoked_at: null,
-        created_at: now,
-      });
+      const res = await executeIssueIdpSession(
+        {
+          userId: input.userId,
+          amr: input.amr,
+          ipAddress: input.ipAddress,
+          userAgent: input.userAgent,
+          idpSessionTtl: config.idpSessionTtl,
+        },
+        {
+          idpSessionRepo: domainIdpSessionRepo,
+          tokenGenerator: cryptoTokenGenerator,
+          tokenHasher: sha256TokenHasher,
+          ids: uuidGenerator,
+          clock: systemClock,
+        }
+      );
 
       return {
         session: {
-          id,
-          user_id: input.userId,
-          amr,
-          ip_address: input.ipAddress ? input.ipAddress.slice(0, 64) : null,
-          user_agent: input.userAgent ? input.userAgent.slice(0, 255) : null,
-          last_seen_at: now,
-          expires_at: expiresAt,
-          created_at: now,
+          id: res.session.id,
+          user_id: res.session.userId,
+          amr: [...res.session.amr],
+          ip_address: res.session.ipAddress,
+          user_agent: res.session.userAgent,
+          last_seen_at: res.session.lastSeenAt,
+          expires_at: res.session.expiresAt,
+          created_at: res.session.createdAt,
         },
-        rawToken,
-        maxAge: config.idpSessionTtl,
+        rawToken: res.rawToken,
+        maxAge: res.maxAge,
       };
     },
 
@@ -94,62 +113,66 @@ export function createSsoService({
     }): Promise<SsoTokenResponse> {
       await ensureSeeded();
 
-      const app = await appRepo.findById(input.appId);
-      if (!app) {
-        throw SsoErrors.appNotFound(input.appId);
-      }
-
-      if (input.redirectUri) {
-        const allowedUris = parseJsonStringArray(app.allowed_redirect_uris);
-        if (!isValidRedirectUri(input.redirectUri, allowedUris)) {
-          throw SsoErrors.invalidRedirectUri();
-        }
-      }
-
-      if (!input.session || !input.user) {
-        return { status: "unauthenticated" };
-      }
-
-      if (app.require_consent) {
-        const consent = await consentRepo.findByUserAndApp(
-          input.user.id,
-          app.id
-        );
-        if (!consent || consent.revoked_at !== null) {
-          const params = new URLSearchParams({ app: app.id });
-          if (input.redirectUri) {
-            params.set("redirect_uri", input.redirectUri);
+      try {
+        const res = await executeExchangeSsoToken(
+          {
+            appId: input.appId,
+            redirectUri: input.redirectUri,
+            session: input.session
+              ? { id: input.session.id, amr: input.session.amr }
+              : undefined,
+            subject: input.user
+              ? {
+                  id: input.user.id,
+                  email: input.user.email,
+                  name: input.user.name,
+                  whatsappNumber: input.user.whatsapp_number,
+                  isActive: input.user.is_active,
+                  emailVerifiedAt: input.user.email_verified_at,
+                  appRoles: input.user.app_roles,
+                  appPermissions: input.user.app_permissions,
+                  createdAt: input.user.created_at,
+                  updatedAt: input.user.updated_at,
+                }
+              : undefined,
+            accessTokenTtl: config.accessTokenTtl,
+            authWebUrl: config.authWebUrl,
+          },
+          {
+            appRepo: domainAppRepo,
+            consentRepo: domainConsentRepo,
+            tokenSigner,
           }
+        );
 
+        if (res.status === "unauthenticated") {
+          return { status: "unauthenticated" };
+        }
+
+        if (res.status === "consent_required") {
           return {
             status: "consent_required",
             app: {
-              id: app.id,
-              name: app.name,
-              description: app.description,
-              icon_url: app.icon_url ?? null,
-              default_role_name: app.default_role_name ?? null,
-              require_consent: app.require_consent,
+              id: res.app.id,
+              name: res.app.name,
+              description: res.app.description,
+              icon_url: res.app.iconUrl,
+              default_role_name: res.app.defaultRoleName,
+              require_consent: res.app.requireConsent,
             },
-            consent_url: `${config.authWebUrl}/consent?${params.toString()}`,
+            consent_url: res.consentUrl,
           };
         }
+
+        return {
+          status: "authenticated",
+          token: res.token,
+          expires_in: res.expiresIn,
+          user: input.user!,
+        };
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "sso" });
       }
-
-      const token = await signNiwaToken(input.user, config.jwtSigning, {
-        ttlSeconds: config.accessTokenTtl,
-        appId: app.id,
-        sessionId: input.session.id,
-        amr: input.session.amr,
-        emailVerified: Boolean(input.user.email_verified_at),
-      });
-
-      return {
-        status: "authenticated",
-        token,
-        expires_in: config.accessTokenTtl,
-        user: input.user,
-      };
     },
 
     async submitConsent(input: {
@@ -160,63 +183,41 @@ export function createSsoService({
     }): Promise<SsoConsentResponse> {
       await ensureSeeded();
 
-      const app = await appRepo.findById(input.appId);
-      if (!app) {
-        throw SsoErrors.appNotFound(input.appId);
-      }
-
-      if (input.redirectUri) {
-        const allowedUris = parseJsonStringArray(app.allowed_redirect_uris);
-        if (!isValidRedirectUri(input.redirectUri, allowedUris)) {
-          throw SsoErrors.invalidRedirectUri();
-        }
-      }
-
-      const now = Math.floor(Date.now() / 1000);
-
-      if (input.decision === "approve") {
-        await consentRepo.upsertApprove({
-          user_id: input.user.id,
-          app_id: app.id,
-          granted_scopes: JSON.stringify(DEFAULT_GRANTED_SCOPES),
-          consented_at: now,
-        });
-
-        if (app.default_role_name) {
-          const defaultRole = await roleRepo.findByAppAndName(
-            app.id,
-            app.default_role_name
-          );
-          if (defaultRole) {
-            await roleRepo.assignUserAppRoles([
-              {
-                user_id: input.user.id,
-                app_id: app.id,
-                role_id: defaultRole.id,
-              },
-            ]);
+      try {
+        const res = await executeSubmitSsoConsent(
+          {
+            userId: input.user.id,
+            appId: input.appId,
+            decision: input.decision,
+            redirectUri: input.redirectUri,
+          },
+          {
+            appRepo: domainAppRepo,
+            roleRepo: domainRoleRepo,
+            userRoleRepo: domainUserRoleRepo,
+            consentRepo: domainConsentRepo,
+            clock: systemClock,
           }
-        }
+        );
 
         return {
-          approved: true,
-          app_id: app.id,
-          ...(input.redirectUri ? { redirect_uri: input.redirectUri } : {}),
+          approved: res.approved,
+          app_id: res.appId,
+          ...(res.redirectUri ? { redirect_uri: res.redirectUri } : {}),
         };
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "sso" });
       }
-
-      await consentRepo.revoke(input.user.id, app.id, now);
-      return {
-        approved: false,
-        app_id: app.id,
-        ...(input.redirectUri ? { redirect_uri: input.redirectUri } : {}),
-      };
     },
 
     async logoutSession(sessionId?: string): Promise<void> {
-      if (!sessionId) return;
-      const now = Math.floor(Date.now() / 1000);
-      await idpSessionRepo.revokeById(sessionId, now);
+      await executeRevokeIdpSession(
+        { sessionId },
+        {
+          idpSessionRepo: domainIdpSessionRepo,
+          clock: systemClock,
+        }
+      );
     },
   };
 }

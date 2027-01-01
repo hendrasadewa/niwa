@@ -1,4 +1,10 @@
-import { AclErrors } from "../errors/acl";
+import {
+  executeCreatePermission,
+  executeDeletePermission,
+} from "@niwa/oauth/application";
+import { createDrizzleAppRepository } from "../adapters/app-repository";
+import { createDrizzlePermissionRepository } from "../adapters/permission-repository";
+import { mapOauthDomainError } from "../errors/map-domain-error";
 import type { AppRepo } from "../repositories/apps";
 import type { PermissionRepo } from "../repositories/permissions";
 import type { PermissionRecord } from "../types/acl";
@@ -15,6 +21,7 @@ export function createPermissionService({
   ensureSeeded,
 }: PermissionServiceDeps) {
   return {
+    // CQRS-Lite direct read
     async listPermissions(appId?: string): Promise<PermissionRecord[]> {
       await ensureSeeded();
       return permissionRepo.findAll(appId);
@@ -27,35 +34,39 @@ export function createPermissionService({
     }): Promise<PermissionRecord> {
       await ensureSeeded();
 
-      const appRecord = await appRepo.findById(input.app_id);
-      if (!appRecord) {
-        throw AclErrors.appNotFound(input.app_id);
-      }
+      try {
+        const perm = await executeCreatePermission(
+          {
+            appId: input.app_id,
+            slug: input.slug,
+            description: input.description,
+          },
+          {
+            appRepo: createDrizzleAppRepository(appRepo),
+            permissionRepo: createDrizzlePermissionRepository(permissionRepo),
+          }
+        );
 
-      const existing = await permissionRepo.findByAppAndSlug(
-        input.app_id,
-        input.slug
-      );
-      if (existing) {
-        throw AclErrors.permissionAlreadyExists(input.app_id, input.slug);
+        return {
+          id: perm.id,
+          app_id: perm.appId,
+          slug: perm.slug,
+          description: perm.description,
+        };
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "acl" });
       }
-
-      return permissionRepo.create({
-        id: `${input.app_id}:perm-${input.slug.replace(/[^a-z0-9]+/g, "-")}`,
-        app_id: input.app_id,
-        slug: input.slug,
-        description: input.description,
-      });
     },
 
     async deletePermission(permissionId: string): Promise<{ id: string }> {
-      const perm = await permissionRepo.findById(permissionId);
-      if (!perm) {
-        throw AclErrors.permissionNotFound();
+      try {
+        return await executeDeletePermission(
+          { permissionId },
+          { permissionRepo: createDrizzlePermissionRepository(permissionRepo) }
+        );
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "acl" });
       }
-
-      await permissionRepo.deleteById(perm.id);
-      return { id: perm.id };
     },
   };
 }

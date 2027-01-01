@@ -1,11 +1,28 @@
+import {
+  executeGrantUserRole,
+  executeRevokeUserRole,
+  executeSetUserAppRoles,
+  executeUpdateUserStatus,
+} from "@niwa/oauth/application";
+import { createDrizzleAppRepository } from "../adapters/app-repository";
+import { createDrizzleIdpSessionRepository } from "../adapters/idp-session-repository";
+import { systemClock } from "../adapters/infra-ports";
+import { createDrizzleRefreshTokenRepository } from "../adapters/refresh-token-repository";
+import { createDrizzleRoleRepository } from "../adapters/role-repository";
+import { createDrizzleUserRepository } from "../adapters/user-repository";
+import { createDrizzleUserRoleRepository } from "../adapters/user-role-repository";
 import { AclErrors } from "../errors/acl";
+import { mapOauthDomainError } from "../errors/map-domain-error";
 import type { AppRepo } from "../repositories/apps";
 import type { IdpSessionRepo } from "../repositories/idp-sessions";
 import type { RefreshTokenRepo } from "../repositories/refresh-tokens";
 import type { RoleRepo } from "../repositories/roles";
 import type { UserRecord, UserRepo } from "../repositories/users";
 import type { AuthUserResponse, UserWithSessionCount } from "../types/auth";
-import { maskEmail, maskPhone } from "../utils/pii";
+import {
+  toAuthUserResponseFromDomain,
+  toAuthUserResponseFromRecord,
+} from "./mappers/user";
 
 export type UserServiceDeps = {
   userRepo: UserRepo;
@@ -24,25 +41,26 @@ export function createUserService({
   idpSessionRepo,
   ensureSeeded,
 }: UserServiceDeps) {
+  const domainUserRepo = createDrizzleUserRepository(userRepo);
+  const domainAppRepo = createDrizzleAppRepository(appRepo);
+  const domainRoleRepo = createDrizzleRoleRepository(roleRepo);
+  const domainUserRoleRepo = createDrizzleUserRoleRepository(roleRepo);
+  const domainRefreshTokenRepo =
+    createDrizzleRefreshTokenRepository(refreshTokenRepo);
+  const domainIdpSessionRepo = idpSessionRepo
+    ? createDrizzleIdpSessionRepository(idpSessionRepo)
+    : undefined;
+
   async function hydrateUser(record: UserRecord): Promise<AuthUserResponse> {
     const { app_roles, app_permissions } =
       await roleRepo.getUserAppRolesAndPermissions(record.id);
-
-    return {
-      id: record.id,
-      email: maskEmail(record.email),
-      name: record.name,
-      whatsapp_number: maskPhone(record.whatsapp_number),
-      is_active: record.is_active,
-      email_verified_at: record.email_verified_at ?? null,
-      app_roles,
-      app_permissions,
-      created_at: record.created_at,
-      updated_at: record.updated_at,
-    };
+    return toAuthUserResponseFromRecord(record, app_roles, app_permissions, {
+      maskPii: true,
+    });
   }
 
   return {
+    // CQRS-Lite direct read
     async listUsers(filters: {
       search?: string;
       app_id?: string;
@@ -82,13 +100,14 @@ export function createUserService({
       };
     },
 
+    // CQRS-Lite direct read
     async getUser(userId: string): Promise<UserWithSessionCount> {
       const userRecord = await userRepo.findById(userId);
       if (!userRecord) {
         throw AclErrors.userNotFound();
       }
 
-      const now = Math.floor(Date.now() / 1000);
+      const now = systemClock.nowSeconds();
       const [hydrated, activeSessionsCount] = await Promise.all([
         hydrateUser(userRecord),
         refreshTokenRepo.countActiveByUser(userRecord.id, now),
@@ -105,51 +124,36 @@ export function createUserService({
       userId: string;
       is_active: boolean;
     }): Promise<{ user: AuthUserResponse; revoked_sessions: number }> {
-      if (input.userId === input.callerId && !input.is_active) {
-        throw AclErrors.cannotDeactivateSelf();
-      }
-
-      const userRecord = await userRepo.findById(input.userId);
-      if (!userRecord) {
-        throw AclErrors.userNotFound();
-      }
-
-      const now = Math.floor(Date.now() / 1000);
-      await userRepo.updateStatus(userRecord.id, {
-        is_active: input.is_active,
-        updated_at: now,
-      });
-
-      let revokedSessions = 0;
-      if (!input.is_active) {
-        const revokedRefresh = await refreshTokenRepo.revokeAllForUser(
-          userRecord.id,
-          now
+      try {
+        const res = await executeUpdateUserStatus(
+          {
+            callerId: input.callerId,
+            userId: input.userId,
+            isActive: input.is_active,
+          },
+          {
+            userRepo: domainUserRepo,
+            refreshTokenRepo: domainRefreshTokenRepo,
+            idpSessionRepo: domainIdpSessionRepo,
+            clock: systemClock,
+          }
         );
-        const revokedIdp = idpSessionRepo
-          ? await idpSessionRepo.revokeAllForUser(userRecord.id, now)
-          : 0;
-        revokedSessions = revokedRefresh + revokedIdp;
+
+        const { app_roles, app_permissions } =
+          await roleRepo.getUserAppRolesAndPermissions(res.user.id);
+
+        return {
+          user: toAuthUserResponseFromDomain(
+            res.user,
+            app_roles,
+            app_permissions,
+            { maskPii: true }
+          ),
+          revoked_sessions: res.revokedSessions,
+        };
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "acl" });
       }
-
-      const { app_roles, app_permissions } =
-        await roleRepo.getUserAppRolesAndPermissions(userRecord.id);
-
-      return {
-        user: {
-          id: userRecord.id,
-          email: maskEmail(userRecord.email),
-          name: userRecord.name,
-          whatsapp_number: maskPhone(userRecord.whatsapp_number),
-          is_active: input.is_active,
-          email_verified_at: userRecord.email_verified_at ?? null,
-          app_roles,
-          app_permissions,
-          created_at: userRecord.created_at,
-          updated_at: now,
-        },
-        revoked_sessions: revokedSessions,
-      };
     },
 
     async grantRole(input: {
@@ -159,28 +163,30 @@ export function createUserService({
     }): Promise<AuthUserResponse> {
       await ensureSeeded();
 
-      const userRecord = await userRepo.findById(input.userId);
-      if (!userRecord) {
-        throw AclErrors.userNotFound();
+      try {
+        const granted = await executeGrantUserRole(
+          {
+            targetUserId: input.userId,
+            appId: input.app_id,
+            roleName: input.role,
+          },
+          {
+            userLookup: domainUserRepo,
+            roleRepo: domainRoleRepo,
+            userRoleRepo: domainUserRoleRepo,
+          }
+        );
+
+        const record = await userRepo.findById(input.userId);
+        return toAuthUserResponseFromRecord(
+          record!,
+          granted.appRoles,
+          granted.appPermissions,
+          { maskPii: true }
+        );
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "acl" });
       }
-
-      const roleRecord = await roleRepo.findByAppAndName(
-        input.app_id,
-        input.role
-      );
-      if (!roleRecord) {
-        throw AclErrors.roleNotFoundForApp(input.app_id, input.role);
-      }
-
-      await roleRepo.assignUserAppRoles([
-        {
-          user_id: userRecord.id,
-          app_id: roleRecord.app_id,
-          role_id: roleRecord.id,
-        },
-      ]);
-
-      return hydrateUser(userRecord);
     },
 
     async revokeRole(input: {
@@ -191,30 +197,31 @@ export function createUserService({
     }): Promise<AuthUserResponse> {
       await ensureSeeded();
 
-      if (input.userId === input.callerId && input.role === "admin") {
-        throw AclErrors.cannotRevokeOwnAdmin();
+      try {
+        const revoked = await executeRevokeUserRole(
+          {
+            callerId: input.callerId,
+            targetUserId: input.userId,
+            appId: input.app_id,
+            roleName: input.role,
+          },
+          {
+            userLookup: domainUserRepo,
+            roleRepo: domainRoleRepo,
+            userRoleRepo: domainUserRoleRepo,
+          }
+        );
+
+        const record = await userRepo.findById(input.userId);
+        return toAuthUserResponseFromRecord(
+          record!,
+          revoked.appRoles,
+          revoked.appPermissions,
+          { maskPii: true }
+        );
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "acl" });
       }
-
-      const userRecord = await userRepo.findById(input.userId);
-      if (!userRecord) {
-        throw AclErrors.userNotFound();
-      }
-
-      const roleRecord = await roleRepo.findByAppAndName(
-        input.app_id,
-        input.role
-      );
-      if (!roleRecord) {
-        throw AclErrors.roleNotFoundForApp(input.app_id, input.role);
-      }
-
-      await roleRepo.revokeUserAppRole(
-        userRecord.id,
-        roleRecord.app_id,
-        roleRecord.id
-      );
-
-      return hydrateUser(userRecord);
     },
 
     async setAppRoles(input: {
@@ -225,52 +232,33 @@ export function createUserService({
     }): Promise<AuthUserResponse> {
       await ensureSeeded();
 
-      const uniqueRoleNames = Array.from(new Set(input.roles));
-
-      if (
-        input.userId === input.caller.id &&
-        !uniqueRoleNames.includes("admin")
-      ) {
-        const callerHasOtherAppAdmin = Object.entries(
-          input.caller.app_roles
-        ).some(([k, list]) => k !== input.app_id && list.includes("admin"));
-
-        if (!callerHasOtherAppAdmin) {
-          throw AclErrors.cannotRemoveLastAdmin();
-        }
-      }
-
-      const userRecord = await userRepo.findById(input.userId);
-      if (!userRecord) {
-        throw AclErrors.userNotFound();
-      }
-
-      const appRecord = await appRepo.findById(input.app_id);
-      if (!appRecord) {
-        throw AclErrors.appNotFound(input.app_id);
-      }
-
-      let targetRoles: Array<{ id: string; name: string }> = [];
-      if (uniqueRoleNames.length > 0) {
-        targetRoles = await roleRepo.findByAppAndNames(
-          input.app_id,
-          uniqueRoleNames
+      try {
+        const updated = await executeSetUserAppRoles(
+          {
+            callerId: input.caller.id,
+            callerAppRoles: input.caller.app_roles,
+            targetUserId: input.userId,
+            appId: input.app_id,
+            roles: input.roles,
+          },
+          {
+            userLookup: domainUserRepo,
+            appRepo: domainAppRepo,
+            roleRepo: domainRoleRepo,
+            userRoleRepo: domainUserRoleRepo,
+          }
         );
 
-        if (targetRoles.length !== uniqueRoleNames.length) {
-          const foundNames = new Set(targetRoles.map((r) => r.name));
-          const missing = uniqueRoleNames.filter((n) => !foundNames.has(n));
-          throw AclErrors.unknownRoleNames(input.app_id, missing);
-        }
+        const record = await userRepo.findById(input.userId);
+        return toAuthUserResponseFromRecord(
+          record!,
+          updated.appRoles,
+          updated.appPermissions,
+          { maskPii: true }
+        );
+      } catch (err) {
+        mapOauthDomainError(err, { errorNamespace: "acl" });
       }
-
-      await roleRepo.replaceUserAppRoles(
-        userRecord.id,
-        input.app_id,
-        targetRoles.map((r) => r.id)
-      );
-
-      return hydrateUser(userRecord);
     },
   };
 }

@@ -44,6 +44,7 @@ Used for lightweight client-only portals and interactive experiments (`not_found
 - **`packages/auth` (`@niwa/auth`)** — Shared SSO client (`./client`), React provider/hooks (`./react`), ES256 JWKS verifier (`./server`), and JWT types (`./types`).
 - **`packages/api-client` (`@niwa/api-client`)** — Shared typed Fetch API client (`createApiClient`, `ApiError`, automatic 401 refresh-retry).
 - **`packages/media` (`@niwa/media`)** — Shared client-side image compression (`compressImage`) converting uploads to WebP before R2 storage.
+- **`packages/oauth` (`@niwa/oauth`)** — Pure TypeScript functional DDD core for Niwa Identity Provider, SSO, Passkeys, and Multi-App RBAC (`domain/{shared,identity,sessions,sso,passkeys,rbac}` + one-file-per-use-case `application/`), consumed by `apps/auth-api` via Drizzle and WebCrypto/WebAuthn adapters.
 - **`packages/sqlite-wasm` (`@niwa/sqlite-wasm`)** — Browser-side SQLite WASM wrapper for local-first experiments (used in `apps/labs`).
 - **`packages/toko` (`@niwa/toko`)** — Reference pure TypeScript functional DDD core for Toko (`domain/{shared,products,promotions,preorder-batches,cart,orders,shipping}` + one-file-per-use-case `application/`), consumed by `apps/toko-api` via Drizzle repository adapters.
 - **`packages/ui` (`@niwa/ui`)** — Shared design tokens and React 19 UI library (consumed as source TypeScript):
@@ -87,7 +88,7 @@ pnpm deploy:<app>     # Deploy individual apps via Wrangler / OpenNext
 - **Next.js apps (`web`, `pustaka-web`, `blog-web`, `toko-web`)**: `pnpm dev`, `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm preview`, `pnpm deploy`
 - **Vite SPA apps (`auth-web`, `labs`)**: `pnpm dev`, `pnpm build`, `pnpm typecheck`, `pnpm preview`, `pnpm deploy` (`pnpm lint` in `labs`)
 - **Backend APIs (`auth-api`, `pustaka-api`, `blog-api`, `toko-api`, `web-api`)**: `pnpm dev`, `pnpm typecheck`, `pnpm deploy`, `pnpm db:generate`, `pnpm db:migrate:local`, `pnpm db:migrate:remote`
-- **DDD Domain Packages (`packages/toko`)**: `pnpm --filter @niwa/toko test`, `pnpm --filter @niwa/toko typecheck`
+- **DDD Domain Packages (`packages/oauth`, `packages/toko`)**: `pnpm --filter @niwa/oauth test`, `pnpm --filter @niwa/oauth typecheck`, `pnpm --filter @niwa/toko test`, `pnpm --filter @niwa/toko typecheck`
 
 ---
 
