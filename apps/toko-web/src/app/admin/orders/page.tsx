@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ExternalLink, Plus, X } from "lucide-react";
+import { Check, ExternalLink, Plus, Truck, X } from "lucide-react";
 import { EmptyState, PageHeader, Skeleton, Switch } from "@niwa/ui/components";
 import {
   Badge,
@@ -411,6 +411,21 @@ export default function AdminOrdersPage() {
                       </div>
                     )}
                   </div>
+
+                  {ord.status !== "cancelled" && (
+                    <OrderTrackingBar
+                      order={ord}
+                      isPending={statusMutation.isPending}
+                      onSave={(tracking_number, courier) =>
+                        statusMutation.mutate({
+                          orderId: ord.id,
+                          status: ord.status,
+                          tracking_number,
+                          courier,
+                        })
+                      }
+                    />
+                  )}
                 </CardContent>
               </Card>
             );
@@ -607,5 +622,73 @@ export default function AdminOrdersPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function OrderTrackingBar({
+  order,
+  isPending,
+  onSave,
+}: {
+  order: OrderDto;
+  isPending: boolean;
+  onSave: (trackingNumber: string | null, courier: string | null) => void;
+}) {
+  const [courier, setCourier] = React.useState(order.courier ?? "");
+  const [trackingNumber, setTrackingNumber] = React.useState(
+    order.tracking_number ?? ""
+  );
+
+  React.useEffect(() => {
+    setCourier(order.courier ?? "");
+    setTrackingNumber(order.tracking_number ?? "");
+  }, [order.courier, order.tracking_number]);
+
+  const isDirty =
+    courier.trim() !== (order.courier ?? "") ||
+    trackingNumber.trim() !== (order.tracking_number ?? "");
+
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2 rounded-[var(--radius-md)] border border-border bg-surface-muted/60 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave(trackingNumber.trim() || null, courier.trim() || null);
+      }}
+    >
+      <div className="flex w-full items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <Truck className="h-3.5 w-3.5" />
+        Shipment Tracking
+      </div>
+      <div className="min-w-[130px] flex-1 space-y-1">
+        <Label className="text-[11px] text-muted-foreground">Courier</Label>
+        <Input
+          className="h-8 bg-surface text-xs"
+          placeholder="e.g. JNE REG, J&T"
+          value={courier}
+          onChange={(e) => setCourier(e.target.value)}
+        />
+      </div>
+      <div className="min-w-[180px] flex-[2] space-y-1">
+        <Label className="text-[11px] text-muted-foreground">
+          Tracking Number (Resi)
+        </Label>
+        <Input
+          className="h-8 bg-surface font-mono text-xs"
+          placeholder="Enter airwaybill / resi"
+          value={trackingNumber}
+          onChange={(e) => setTrackingNumber(e.target.value)}
+        />
+      </div>
+      <Button
+        type="submit"
+        size="sm"
+        variant="secondary"
+        className="h-8"
+        disabled={isPending || !isDirty}
+      >
+        Save Tracking
+      </Button>
+    </form>
   );
 }
