@@ -129,4 +129,33 @@ describe("Order Aggregate", () => {
         err.code === "INVALID_ORDER_TRANSITION"
     );
   });
+
+  it("attaches tracking number and courier when transitioning to ready_to_ship", () => {
+    const order = createOrder({
+      id: "ord-3",
+      storeId: "store-1",
+      customerId: "cust-1",
+      orderNumber: "TK-003",
+      orderToken: "tok-3",
+      orderType: "ready_stock",
+      items: [
+        createOrderItem({
+          id: "oi-3",
+          productId: "prod-1",
+          productNameSnapshot: "Kaos",
+          unitPriceSnapshot: createMoney(100_000),
+          costPriceSnapshot: createMoney(50_000),
+          quantity: 1,
+        }),
+      ],
+    });
+
+    const shipped = transitionOrderStatus(order, "ready_to_ship", {
+      trackingNumber: " JNE-123456 ",
+      courier: "JNE REG",
+    });
+    assert.equal(shipped.order.status, "ready_to_ship");
+    assert.equal(shipped.order.trackingNumber, "JNE-123456");
+    assert.equal(shipped.order.courier, "JNE REG");
+  });
 });

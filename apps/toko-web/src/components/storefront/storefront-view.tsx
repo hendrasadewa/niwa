@@ -220,8 +220,10 @@ export function StorefrontView({
 
             <div className="grid gap-4 md:grid-cols-2">
               {preorderBatches.map((batch) => {
+                const hasSlot =
+                  batch.remaining_quota === null || batch.remaining_quota > 0;
                 const pct =
-                  batch.max_quota > 0
+                  batch.max_quota !== null && batch.max_quota > 0
                     ? Math.min(
                         100,
                         Math.round((batch.reserved_qty / batch.max_quota) * 100)
@@ -274,8 +276,9 @@ export function StorefrontView({
                             Live Quota
                           </span>
                           <span className="font-medium">
-                            {batch.remaining_quota} / {batch.max_quota} slots
-                            left
+                            {batch.max_quota === null
+                              ? `${batch.reserved_qty} reserved · Unlimited`
+                              : `${batch.remaining_quota} / ${batch.max_quota} slots left`}
                           </span>
                         </div>
                         <Progress value={pct} />
@@ -291,10 +294,10 @@ export function StorefrontView({
 
                       <Button
                         className="w-full"
-                        disabled={batch.remaining_quota <= 0}
-                        asChild={batch.remaining_quota > 0}
+                        disabled={!hasSlot}
+                        asChild={hasSlot}
                       >
-                        {batch.remaining_quota > 0 ? (
+                        {hasSlot ? (
                           <Link
                             href={`/store/${store.slug}/checkout?batch=${batch.id}`}
                           >

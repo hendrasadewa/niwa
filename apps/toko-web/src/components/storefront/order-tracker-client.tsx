@@ -159,6 +159,30 @@ export function OrderTrackerClient({
             <Copy className="mr-1.5 h-4 w-4" />
             Copy Tracking Link
           </Button>
+          {order.tracking_number && (
+            <div className="mt-2 flex w-full items-center justify-between gap-2 rounded-[var(--radius-md)] border border-border bg-surface-muted px-3 py-2 text-xs">
+              <div>
+                <span className="text-muted-foreground">
+                  {order.courier ? `${order.courier} Tracking: ` : "Tracking Number: "}
+                </span>
+                <span className="font-mono font-semibold text-foreground">
+                  {order.tracking_number}
+                </span>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-xs"
+                onClick={() => {
+                  navigator.clipboard?.writeText(order.tracking_number!);
+                  toast({ title: "Tracking number copied" });
+                }}
+              >
+                <Copy className="mr-1 h-3 w-3" />
+                Copy
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 

@@ -35,6 +35,8 @@ export interface Order {
   readonly paymentPlan: PaymentPlan;
   readonly dpAmountDue: Money;
   readonly status: OrderStatus;
+  readonly trackingNumber: string | null;
+  readonly courier: string | null;
 }
 
 export interface CreateOrderInput {
@@ -52,6 +54,8 @@ export interface CreateOrderInput {
   paymentPlan?: PaymentPlan;
   dpAmountDue?: Money;
   status?: OrderStatus;
+  trackingNumber?: string | null;
+  courier?: string | null;
 }
 
 export function createOrder(input: CreateOrderInput): Order {
@@ -100,6 +104,8 @@ export function createOrder(input: CreateOrderInput): Order {
     paymentPlan,
     dpAmountDue,
     status: input.status ?? "pending_payment",
+    trackingNumber: input.trackingNumber?.trim() || null,
+    courier: input.courier?.trim() || null,
   });
 }
 
@@ -226,9 +232,37 @@ export function verifyOrderPayment(
   };
 }
 
+export function setOrderTracking(
+  order: Order,
+  input: { trackingNumber?: string | null; courier?: string | null }
+): Order {
+  if (order.status === "cancelled") {
+    throw new OrderDomainError(
+      "INVALID_ORDER_TRANSITION",
+      "Cannot set tracking info on a cancelled order",
+      { fromStatus: order.status, toStatus: order.status }
+    );
+  }
+  const nextTracking =
+    input.trackingNumber !== undefined
+      ? input.trackingNumber?.trim() || null
+      : order.trackingNumber;
+  const nextCourier =
+    input.courier !== undefined
+      ? input.courier?.trim() || null
+      : order.courier;
+
+  return Object.freeze({
+    ...order,
+    trackingNumber: nextTracking,
+    courier: nextCourier,
+  });
+}
+
 export function transitionOrderStatus(
   order: Order,
-  nextStatus: OrderStatus
+  nextStatus: OrderStatus,
+  tracking?: { trackingNumber?: string | null; courier?: string | null }
 ): { order: Order; shouldRestoreInventory: boolean } {
   if (order.status === "cancelled" && nextStatus !== "cancelled") {
     throw new OrderDomainError(
@@ -241,8 +275,17 @@ export function transitionOrderStatus(
   const shouldRestoreInventory =
     nextStatus === "cancelled" && order.status !== "cancelled";
 
+  let updated: Order = Object.freeze({ ...order, status: nextStatus });
+  if (
+    tracking &&
+    nextStatus !== "cancelled" &&
+    (tracking.trackingNumber !== undefined || tracking.courier !== undefined)
+  ) {
+    updated = setOrderTracking(updated, tracking);
+  }
+
   return {
-    order: Object.freeze({ ...order, status: nextStatus }),
+    order: updated,
     shouldRestoreInventory,
   };
 }

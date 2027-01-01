@@ -517,7 +517,8 @@ export function createOrderService(deps: {
       storeId: string,
       orderId: string,
       user: AuthUser,
-      nextStatus: OrderStatus
+      nextStatus: OrderStatus,
+      tracking?: { trackingNumber?: string | null; courier?: string | null }
     ): Promise<OrderDto> {
       await storeService.assertStoreOwner(storeId, user);
       const hydrated = await orderRepo.findById(orderId);
@@ -527,7 +528,7 @@ export function createOrderService(deps: {
       let transition;
       try {
         const domainOrder = toDomainOrder(hydrated);
-        transition = transitionOrderStatus(domainOrder, nextStatus);
+        transition = transitionOrderStatus(domainOrder, nextStatus, tracking);
       } catch (err) {
         mapTokoDomainError(err);
       }
@@ -537,7 +538,15 @@ export function createOrderService(deps: {
 
       const updated = await orderRepo.updateOrderStatusAtomic({
         orderId: hydrated.order.id,
-        status: nextStatus,
+        status: transition.order.status,
+        trackingNumber:
+          tracking?.trackingNumber !== undefined
+            ? transition.order.trackingNumber
+            : undefined,
+        courier:
+          tracking?.courier !== undefined
+            ? transition.order.courier
+            : undefined,
         updatedAt: new Date().toISOString(),
         restoreStock:
           shouldRestore && hydrated.order.order_type === "ready_stock"

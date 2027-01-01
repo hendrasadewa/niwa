@@ -18,7 +18,7 @@ export interface CreatePreorderBatchCommand {
   readonly batchName: string;
   readonly openAt: string;
   readonly closeAt: string;
-  readonly maxQuota: number;
+  readonly maxQuota: number | null;
   readonly estimatedShipDate: string;
   readonly allowDp: boolean;
   readonly dpPercentage?: number | null;

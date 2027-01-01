@@ -92,7 +92,7 @@ export default function AdminPreordersPage() {
         batch_name: batchName,
         open_at: new Date(openAt).toISOString(),
         close_at: new Date(closeAt).toISOString(),
-        max_quota: Number(maxQuota) || 10,
+        max_quota: maxQuota.trim() === "" ? null : Number(maxQuota) || 10,
         estimated_ship_date: estimatedShipDate,
         allow_dp: allowDp,
         dp_percentage: allowDp ? Number(dpPercentage) || 50 : null,
@@ -160,7 +160,7 @@ export default function AdminPreordersPage() {
         <div className="grid gap-4 md:grid-cols-2">
           {batches.map((b) => {
             const pct =
-              b.max_quota > 0
+              b.max_quota !== null && b.max_quota > 0
                 ? Math.min(100, Math.round((b.reserved_qty / b.max_quota) * 100))
                 : 0;
             return (
@@ -190,8 +190,9 @@ export default function AdminPreordersPage() {
                         Reserved Quota
                       </span>
                       <span className="font-medium">
-                        {b.reserved_qty} / {b.max_quota} slots (
-                        {b.remaining_quota} left)
+                        {b.max_quota === null
+                          ? `${b.reserved_qty} reserved (Unlimited)`
+                          : `${b.reserved_qty} / ${b.max_quota} slots (${b.remaining_quota} left)`}
                       </span>
                     </div>
                     <Progress value={pct} />

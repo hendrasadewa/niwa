@@ -569,7 +569,11 @@ adminRoutes.patch(
       storeId,
       orderId,
       user,
-      body.status
+      body.status,
+      {
+        trackingNumber: body.tracking_number,
+        courier: body.courier,
+      }
     );
     return c.json({ order });
   }

@@ -258,6 +258,8 @@ export function createOrderRepo(db: Database) {
     async updateOrderStatusAtomic(params: {
       orderId: string;
       status: string;
+      trackingNumber?: string | null;
+      courier?: string | null;
       updatedAt: string;
       restoreStock?: Array<{ productId: string; quantity: number }>;
       releaseBatchQuota?: { batchId: string; quantity: number } | null;
@@ -265,7 +267,16 @@ export function createOrderRepo(db: Database) {
       const statements: any[] = [
         db
           .update(orders)
-          .set({ status: params.status, updated_at: params.updatedAt })
+          .set({
+            status: params.status,
+            ...(params.trackingNumber !== undefined
+              ? { tracking_number: params.trackingNumber }
+              : {}),
+            ...(params.courier !== undefined
+              ? { courier: params.courier }
+              : {}),
+            updated_at: params.updatedAt,
+          })
           .where(eq(orders.id, params.orderId)),
       ];
 

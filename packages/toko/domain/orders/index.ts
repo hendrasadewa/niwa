@@ -1,6 +1,7 @@
 export {
   createOrder,
   getExpectedPaymentAmount,
+  setOrderTracking,
   submitPaymentProof,
   transitionOrderStatus,
   verifyOrderPayment,

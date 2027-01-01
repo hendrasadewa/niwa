@@ -205,7 +205,7 @@ export const preorderBatches = sqliteTable(
     batch_name: text("batch_name").notNull(),
     open_at: text("open_at").notNull(),
     close_at: text("close_at").notNull(),
-    max_quota: integer("max_quota").notNull(),
+    max_quota: integer("max_quota"),
     reserved_qty: integer("reserved_qty").notNull().default(0),
     estimated_ship_date: text("estimated_ship_date").notNull(),
     allow_dp: integer("allow_dp", { mode: "boolean" }).notNull().default(false),
@@ -293,6 +293,8 @@ export const orders = sqliteTable(
     payment_plan: text("payment_plan").notNull().default("full"), // 'full' | 'dp'
     dp_amount_due: integer("dp_amount_due").notNull().default(0),
     status: text("status").notNull().default("pending_payment"),
+    tracking_number: text("tracking_number"),
+    courier: text("courier"),
     notes: text("notes"),
     created_at: text("created_at").notNull(),
     updated_at: text("updated_at").notNull(),

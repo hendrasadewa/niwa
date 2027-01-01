@@ -65,7 +65,9 @@ export default async function ProductDetailPage({
           ? product.total_stock > 0
             ? "https://schema.org/InStock"
             : "https://schema.org/OutOfStock"
-          : preorder_batches.some((b) => b.remaining_quota > 0)
+          : preorder_batches.some(
+                (b) => b.remaining_quota === null || b.remaining_quota > 0
+              )
             ? "https://schema.org/PreOrder"
             : "https://schema.org/SoldOut",
       url: `${PUBLIC_SITE_URL}/store/${store.slug}/products/${product.slug}`,

@@ -249,7 +249,9 @@ export function CheckoutClient({
                       </div>
                       <div className="mt-1 inline-flex items-center gap-1 text-xs text-primary">
                         <CalendarClock className="h-3.5 w-3.5" />
-                        {selectedBatch.remaining_quota} slot(s) remaining
+                        {selectedBatch.remaining_quota === null
+                          ? "Unlimited slots"
+                          : `${selectedBatch.remaining_quota} slot(s) remaining`}
                       </div>
                     </div>
                     <div className="font-semibold">
@@ -307,7 +309,7 @@ export function CheckoutClient({
                         className="px-3 py-1 text-sm"
                         onClick={() =>
                           setPoQty((q) =>
-                            Math.min(selectedBatch.remaining_quota, q + 1)
+                            Math.min(selectedBatch.remaining_quota ?? 100, q + 1)
                           )
                         }
                       >

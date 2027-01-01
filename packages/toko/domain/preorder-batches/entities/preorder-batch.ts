@@ -14,7 +14,7 @@ export interface PreorderBatch {
   readonly productId: string;
   readonly batchName: string;
   readonly window: DateWindow;
-  readonly maxQuota: number;
+  readonly maxQuota: number | null;
   readonly reservedQty: number;
   readonly estimatedShipDate: string;
   readonly allowDp: boolean;
@@ -28,7 +28,7 @@ export interface CreatePreorderBatchInput {
   productId: string;
   batchName: string;
   window: DateWindow;
-  maxQuota: number;
+  maxQuota: number | null;
   reservedQty?: number;
   estimatedShipDate: string;
   allowDp: boolean;
@@ -39,7 +39,7 @@ export interface CreatePreorderBatchInput {
 export interface UpdatePreorderBatchPatch {
   batchName?: string;
   window?: DateWindow;
-  maxQuota?: number;
+  maxQuota?: number | null;
   estimatedShipDate?: string;
   allowDp?: boolean;
   dpPercentage?: number | null;
@@ -75,10 +75,13 @@ export function createPreorderBatch(
       "Batch id, storeId, productId, and batchName are required"
     );
   }
-  if (!Number.isInteger(input.maxQuota) || input.maxQuota <= 0) {
+  if (
+    input.maxQuota !== null &&
+    (!Number.isInteger(input.maxQuota) || input.maxQuota <= 0)
+  ) {
     throw new PreorderBatchDomainError(
       "INVALID_BATCH",
-      "maxQuota must be a positive integer"
+      "maxQuota must be a positive integer or null for unlimited"
     );
   }
   const reservedQty = input.reservedQty ?? 0;
@@ -109,11 +112,15 @@ export function updatePreorderBatch(
   patch: UpdatePreorderBatchPatch
 ): PreorderBatch {
   const nextAllowDp = patch.allowDp ?? batch.allowDp;
-  const nextMaxQuota = patch.maxQuota ?? batch.maxQuota;
-  if (!Number.isInteger(nextMaxQuota) || nextMaxQuota <= 0) {
+  const nextMaxQuota =
+    patch.maxQuota !== undefined ? patch.maxQuota : batch.maxQuota;
+  if (
+    nextMaxQuota !== null &&
+    (!Number.isInteger(nextMaxQuota) || nextMaxQuota <= 0)
+  ) {
     throw new PreorderBatchDomainError(
       "INVALID_BATCH",
-      "maxQuota must be a positive integer"
+      "maxQuota must be a positive integer or null for unlimited"
     );
   }
 
@@ -141,7 +148,8 @@ export function updatePreorderBatch(
   });
 }
 
-export function getRemainingQuota(batch: PreorderBatch): number {
+export function getRemainingQuota(batch: PreorderBatch): number | null {
+  if (batch.maxQuota === null) return null;
   return Math.max(0, batch.maxQuota - batch.reservedQty);
 }
 
@@ -170,7 +178,7 @@ export function reserveBatchQuota(
     );
   }
   const remaining = getRemainingQuota(batch);
-  if (quantity > remaining) {
+  if (remaining !== null && quantity > remaining) {
     throw new PreorderBatchDomainError(
       "QUOTA_EXCEEDED",
       `Only ${remaining} slot(s) remaining in this pre-order batch`,

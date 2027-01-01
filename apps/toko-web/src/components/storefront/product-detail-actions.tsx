@@ -421,8 +421,10 @@ export function ProductDetailActions({
               </Card>
             ) : (
               preorderBatches.map((batch) => {
+                const hasSlot =
+                  batch.remaining_quota === null || batch.remaining_quota > 0;
                 const pct =
-                  batch.max_quota > 0
+                  batch.max_quota !== null && batch.max_quota > 0
                     ? Math.min(
                         100,
                         Math.round((batch.reserved_qty / batch.max_quota) * 100)
@@ -450,8 +452,9 @@ export function ProductDetailActions({
                       <div className="space-y-1">
                         <div className="flex justify-between text-xs text-muted-foreground">
                           <span>
-                            {batch.remaining_quota} / {batch.max_quota} slots
-                            left
+                            {batch.max_quota === null
+                              ? `${batch.reserved_qty} reserved · Unlimited`
+                              : `${batch.remaining_quota} / ${batch.max_quota} slots left`}
                           </span>
                           <span className="inline-flex items-center gap-1">
                             <CalendarClock className="h-3 w-3" />
@@ -464,10 +467,10 @@ export function ProductDetailActions({
                         <span>Closes {formatDateShort(batch.close_at)}</span>
                         <Button
                           size="sm"
-                          disabled={batch.remaining_quota <= 0}
-                          asChild={batch.remaining_quota > 0}
+                          disabled={!hasSlot}
+                          asChild={hasSlot}
                         >
-                          {batch.remaining_quota > 0 ? (
+                          {hasSlot ? (
                             <Link href={checkoutHref}>Pre-order This Batch</Link>
                           ) : (
                             <span>Quota Full</span>

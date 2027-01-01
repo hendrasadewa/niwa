@@ -10,6 +10,8 @@ export interface UpdateOrderStatusCommand {
   readonly storeId: string;
   readonly orderId: string;
   readonly nextStatus: OrderStatus;
+  readonly trackingNumber?: string | null;
+  readonly courier?: string | null;
 }
 
 export interface UpdateOrderStatusDeps {
@@ -33,7 +35,10 @@ export async function executeUpdateOrderStatus(
     );
   }
 
-  const result = transitionOrderStatus(existing, command.nextStatus);
+  const result = transitionOrderStatus(existing, command.nextStatus, {
+    trackingNumber: command.trackingNumber,
+    courier: command.courier,
+  });
   await deps.orderRepo.save(result.order);
   return result;
 }

@@ -53,5 +53,7 @@ export function toDomainOrder(hydrated: HydratedOrderRow): Order {
     paymentPlan: order.payment_plan as PaymentPlan,
     dpAmountDue: createMoney(order.dp_amount_due),
     status: order.status as OrderStatus,
+    trackingNumber: order.tracking_number,
+    courier: order.courier,
   });
 }

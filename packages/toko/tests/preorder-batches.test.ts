@@ -84,4 +84,23 @@ describe("PreorderBatch Aggregate", () => {
         err instanceof PreorderBatchDomainError && err.code === "DP_NOT_ALLOWED"
     );
   });
+
+  it("supports unlimited quota when maxQuota is null", () => {
+    let unlimited = createPreorderBatch({
+      id: "batch-unlim",
+      storeId: "store-1",
+      productId: "prod-1",
+      batchName: "Unlimited Batch",
+      window,
+      maxQuota: null,
+      estimatedShipDate: "2026-07-15",
+      allowDp: false,
+      status: "open",
+    });
+
+    assert.equal(getRemainingQuota(unlimited), null);
+    unlimited = reserveBatchQuota(unlimited, 500, "2026-06-10T00:00:00.000Z");
+    assert.equal(unlimited.reservedQty, 500);
+    assert.equal(getRemainingQuota(unlimited), null);
+  });
 });

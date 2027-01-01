@@ -92,6 +92,8 @@ export type ManualOrderInput = z.infer<typeof ManualOrderSchema>;
 
 export const UpdateOrderStatusSchema = z.object({
   status: OrderStatusSchema,
+  tracking_number: z.string().trim().max(120).nullable().optional(),
+  courier: z.string().trim().max(80).nullable().optional(),
 });
 export type UpdateOrderStatusInput = z.infer<typeof UpdateOrderStatusSchema>;
 
@@ -166,6 +168,8 @@ export interface OrderDto {
   dp_amount_due: number;
   remaining_amount_due: number;
   status: OrderStatus;
+  tracking_number: string | null;
+  courier: string | null;
   notes: string | null;
   items: OrderItemDto[];
   payments: OrderPaymentDto[];

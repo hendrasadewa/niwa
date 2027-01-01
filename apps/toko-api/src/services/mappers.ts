@@ -305,7 +305,10 @@ export function toPreorderBatchDto(
     close_at: row.close_at,
     max_quota: row.max_quota,
     reserved_qty: row.reserved_qty,
-    remaining_quota: Math.max(0, row.max_quota - row.reserved_qty),
+    remaining_quota:
+      row.max_quota === null
+        ? null
+        : Math.max(0, row.max_quota - row.reserved_qty),
     estimated_ship_date: row.estimated_ship_date,
     allow_dp: row.allow_dp,
     dp_percentage: row.dp_percentage,
@@ -368,6 +371,8 @@ export function toOrderDto(
     dp_amount_due: order.dp_amount_due,
     remaining_amount_due: remainingDue,
     status: order.status as OrderStatus,
+    tracking_number: order.tracking_number,
+    courier: order.courier,
     notes: order.notes,
     items: items.map((item) => ({
       id: item.id,

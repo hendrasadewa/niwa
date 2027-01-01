@@ -14,7 +14,7 @@ export const CreatePreorderBatchSchema = z
     batch_name: z.string().trim().min(2).max(100),
     open_at: z.string().datetime({ offset: true }).or(z.string().min(10)),
     close_at: z.string().datetime({ offset: true }).or(z.string().min(10)),
-    max_quota: z.number().int().min(1).max(100000),
+    max_quota: z.number().int().min(1).max(100000).nullable(),
     estimated_ship_date: z.string().trim().min(4).max(40),
     allow_dp: z.boolean().default(false),
     dp_percentage: z.number().int().min(10).max(90).nullable().optional(),
@@ -33,7 +33,7 @@ export const UpdatePreorderBatchSchema = z.object({
   batch_name: z.string().trim().min(2).max(100).optional(),
   open_at: z.string().min(10).optional(),
   close_at: z.string().min(10).optional(),
-  max_quota: z.number().int().min(1).max(100000).optional(),
+  max_quota: z.number().int().min(1).max(100000).nullable().optional(),
   estimated_ship_date: z.string().trim().min(4).max(40).optional(),
   allow_dp: z.boolean().optional(),
   dp_percentage: z.number().int().min(10).max(90).nullable().optional(),
@@ -53,9 +53,9 @@ export interface PreorderBatchDto {
   batch_name: string;
   open_at: string;
   close_at: string;
-  max_quota: number;
+  max_quota: number | null;
   reserved_qty: number;
-  remaining_quota: number;
+  remaining_quota: number | null;
   estimated_ship_date: string;
   allow_dp: boolean;
   dp_percentage: number | null;

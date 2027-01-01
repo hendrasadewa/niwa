@@ -113,10 +113,21 @@ export default function AdminOrdersPage() {
   });
 
   const statusMutation = useMutation({
-    mutationFn: (vars: { orderId: string; status: OrderStatus }) =>
+    mutationFn: (vars: {
+      orderId: string;
+      status: OrderStatus;
+      tracking_number?: string | null;
+      courier?: string | null;
+    }) =>
       apiClient.patch(
         `/api/v1/admin/stores/${activeStore!.id}/orders/${vars.orderId}/status`,
-        { status: vars.status }
+        {
+          status: vars.status,
+          ...(vars.tracking_number !== undefined
+            ? { tracking_number: vars.tracking_number }
+            : {}),
+          ...(vars.courier !== undefined ? { courier: vars.courier } : {}),
+        }
       ),
     onSuccess: () => {
       queryClient.invalidateQueries({
