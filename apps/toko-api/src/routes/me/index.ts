@@ -1,8 +1,8 @@
 import { Hono } from "hono";
-import { authMiddleware } from "../middlewares/auth";
-import { createStoreRepo } from "../repositories/store";
-import { createStoreService } from "../services/store";
-import type { AppEnv } from "../types/env";
+import { authMiddleware } from "../../middlewares/auth";
+import { createStoreRepo } from "../../repositories/store";
+import { createStoreService } from "../../services/store";
+import type { AppEnv } from "../../types/env";
 
 export const meRoutes = new Hono<AppEnv>();
 
