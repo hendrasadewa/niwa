@@ -1,7 +1,11 @@
 import {
+  executeAddProductVariant,
+  executeCreateProduct,
   executeDeleteProduct,
   executeDeleteProductVariant,
   executeRotateVariantPrice,
+  executeUpdateProduct,
+  executeUpdateProductVariant,
 } from "@niwa/toko/application";
 import type {
   CreateProductInput,
@@ -22,7 +26,10 @@ import type {
   ProductVariantRow,
   PromotionRow,
 } from "../db/schema";
-import { createDrizzleProductRepository } from "../adapters/product-repository";
+import {
+  createDrizzleProductRepository,
+  createStagingProductRepository,
+} from "../adapters/product-repository";
 import { TokoErrors } from "../errors";
 import { mapTokoDomainError } from "../errors/map-domain-error";
 import type { ProductRepo } from "../repositories/product";
@@ -313,9 +320,45 @@ export function createProductService(deps: {
               },
             ];
 
-      // Ensure exactly one default variant
-      const hasDefault = rawVariants.some((v) => v.is_default);
-      const seenSkus = new Set<string>();
+      // Validate product & variants through @niwa/toko application use case
+      const variantIds = rawVariants.map(() => generateId("var"));
+      let domainProduct;
+      try {
+        domainProduct = await executeCreateProduct(
+          { productRepo: createStagingProductRepository(productRepo) },
+          {
+            id: productId,
+            storeId,
+            name: input.name,
+            type: input.type,
+            isActive: input.is_active ?? true,
+            variants: rawVariants.map((v, idx) => {
+              const variantId = variantIds[idx]!;
+              const options: { key: string; value: string }[] = [];
+              if (v.color?.name) {
+                options.push({ key: "color", value: v.color.name });
+              }
+              if (v.size && v.size.trim().length > 0) {
+                options.push({ key: "size", value: v.size.trim() });
+              }
+              return {
+                id: variantId,
+                sku: v.sku?.trim() || variantId,
+                label: v.label,
+                isDefault: v.is_default,
+                isActive: v.is_active ?? true,
+                options,
+                priceAmount: v.price,
+                costPriceAmount: v.cost_price ?? 0,
+                stock: input.type === "ready_stock" ? (v.stock_qty ?? 0) : 0,
+              };
+            }),
+          }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
+      }
+
       const variantRows: Array<{
         variant: Parameters<ProductRepo["createProductGraph"]>[0]["variants"][number];
         price: Parameters<ProductRepo["createProductGraph"]>[0]["prices"][number];
@@ -323,23 +366,20 @@ export function createProductService(deps: {
 
       for (let idx = 0; idx < rawVariants.length; idx++) {
         const v = rawVariants[idx]!;
+        const domainVariant = domainProduct.variants[idx]!;
         const normalizedSku =
           v.sku && v.sku.trim().length > 0 ? v.sku.trim().toUpperCase() : null;
         if (normalizedSku) {
-          if (seenSkus.has(normalizedSku)) {
-            throw TokoErrors.variantSkuTaken(normalizedSku);
-          }
           const conflictSku = await productRepo.findVariantByStoreAndSku(
             storeId,
             normalizedSku
           );
           if (conflictSku) throw TokoErrors.variantSkuTaken(normalizedSku);
-          seenSkus.add(normalizedSku);
         }
 
-        const variantId = generateId("var");
-        const isDefault = hasDefault ? Boolean(v.is_default) : idx === 0;
-        const stockQty = input.type === "ready_stock" ? (v.stock_qty ?? 0) : 0;
+        const variantId = domainVariant.id;
+        const isDefault = domainVariant.isDefault;
+        const stockQty = domainVariant.stock;
 
         variantRows.push({
           variant: {
@@ -478,6 +518,21 @@ export function createProductService(deps: {
         );
       }
 
+      let domainUpdated;
+      try {
+        domainUpdated = await executeUpdateProduct(
+          { productRepo: createStagingProductRepository(productRepo) },
+          {
+            storeId,
+            productId,
+            name: input.name,
+            isActive: input.is_active,
+          }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
+      }
+
       const prevTags = (
         await productRepo.listTagsByProductIds([productId])
       ).map((t) => t.tag);
@@ -486,7 +541,7 @@ export function createProductService(deps: {
       const updated = await productRepo.update(productId, {
         ...(input.product_code !== undefined ? { product_code: nextCode } : {}),
         ...(input.slug !== undefined ? { slug: input.slug.toLowerCase() } : {}),
-        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.name !== undefined ? { name: domainUpdated.name } : {}),
         ...(input.description !== undefined
           ? { description: input.description }
           : {}),
@@ -497,7 +552,9 @@ export function createProductService(deps: {
         ...(input.image_urls !== undefined
           ? { image_urls: JSON.stringify(input.image_urls) }
           : {}),
-        ...(input.is_active !== undefined ? { is_active: input.is_active } : {}),
+        ...(input.is_active !== undefined
+          ? { is_active: domainUpdated.isActive }
+          : {}),
         updated_at: now,
       });
 
@@ -636,16 +693,45 @@ export function createProductService(deps: {
 
       const now = new Date().toISOString();
       const variantId = generateId("var");
+      let addedDomain;
+      try {
+        const options: { key: string; value: string }[] = [];
+        if (input.color?.name) {
+          options.push({ key: "color", value: input.color.name });
+        }
+        if (input.size && input.size.trim().length > 0) {
+          options.push({ key: "size", value: input.size.trim() });
+        }
+        addedDomain = await executeAddProductVariant(
+          { productRepo: createStagingProductRepository(productRepo) },
+          {
+            storeId,
+            productId,
+            variantId,
+            sku: normalizedSku ?? variantId,
+            label: input.label,
+            isDefault: input.is_default,
+            isActive: input.is_active ?? true,
+            options,
+            priceAmount: input.price,
+            costPriceAmount: input.cost_price ?? 0,
+            stock: product.type === "ready_stock" ? (input.stock_qty ?? 0) : 0,
+          }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
+      }
+
       const { variant, price } = await productRepo.createVariantWithPrice(
         {
           id: variantId,
           product_id: productId,
           store_id: storeId,
           sku: normalizedSku,
-          label: input.label,
+          label: addedDomain.variant.label,
           is_default: false,
-          is_active: input.is_active ?? true,
-          stock_qty: product.type === "ready_stock" ? (input.stock_qty ?? 0) : 0,
+          is_active: addedDomain.variant.isActive,
+          stock_qty: addedDomain.variant.stock,
           color_name: input.color?.name ?? null,
           color_hex: input.color?.hex ?? null,
           size:
@@ -739,17 +825,45 @@ export function createProductService(deps: {
       }
 
       const prevPrice = await productRepo.findActivePriceForVariant(variantId);
+      let updatedDomainVariant;
+      try {
+        updatedDomainVariant = await executeUpdateProductVariant(
+          { productRepo: createStagingProductRepository(productRepo) },
+          {
+            storeId,
+            productId,
+            variantId,
+            sku:
+              input.sku !== undefined ? (nextSku ?? variantId) : undefined,
+            label: input.label,
+            isDefault: input.is_default,
+            isActive: input.is_active,
+            priceAmount: input.price,
+            costPriceAmount: input.cost_price,
+            stock:
+              input.stock_qty !== undefined
+                ? product.type === "ready_stock"
+                  ? input.stock_qty
+                  : 0
+                : undefined,
+          }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
+      }
+
       const now = new Date().toISOString();
 
       const updated = await productRepo.updateVariant(variantId, {
         ...(input.sku !== undefined ? { sku: nextSku } : {}),
-        ...(input.label !== undefined ? { label: input.label } : {}),
-        ...(input.is_active !== undefined ? { is_active: input.is_active } : {}),
+        ...(input.label !== undefined
+          ? { label: updatedDomainVariant.variant.label }
+          : {}),
+        ...(input.is_active !== undefined
+          ? { is_active: updatedDomainVariant.variant.isActive }
+          : {}),
         ...(input.stock_qty !== undefined
-          ? {
-              stock_qty:
-                product.type === "ready_stock" ? input.stock_qty : 0,
-            }
+          ? { stock_qty: updatedDomainVariant.variant.stock }
           : {}),
         ...(input.color !== undefined
           ? {

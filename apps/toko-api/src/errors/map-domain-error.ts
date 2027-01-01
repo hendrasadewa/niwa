@@ -13,6 +13,8 @@ import { TokoErrors } from "./domain";
 export function mapTokoDomainError(err: unknown): never {
   if (err instanceof PromotionDomainError) {
     switch (err.code) {
+      case "VOUCHER_CODE_TAKEN":
+        throw TokoErrors.voucherCodeTaken(err.voucherCode ?? "");
       case "VOUCHER_INACTIVE":
       case "VOUCHER_EXPIRED":
       case "VOUCHER_USAGE_LIMIT_REACHED":
@@ -104,6 +106,8 @@ export function mapTokoDomainError(err: unknown): never {
         throw TokoErrors.variantNotFound();
       case "PREORDER_BATCH_NOT_FOUND":
         throw TokoErrors.batchNotFound();
+      case "PROMOTION_NOT_FOUND":
+        throw TokoErrors.promotionNotFound();
       case "ORDER_NOT_FOUND":
         throw TokoErrors.orderNotFound();
       default:

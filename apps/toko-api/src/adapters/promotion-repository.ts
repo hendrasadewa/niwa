@@ -33,6 +33,10 @@ export function createDrizzlePromotionRepository(
   promotionRepo: PromotionRepo
 ): PromotionRepository {
   return {
+    async findById(promotionId: string) {
+      const row = await promotionRepo.findById(promotionId);
+      return row ? toDomainPromotion(row) : null;
+    },
     async findVoucherByCode(storeId: string, code: string) {
       const row = await promotionRepo.findVoucherByCode(storeId, code);
       return row ? toDomainPromotion(row) : null;
@@ -42,6 +46,41 @@ export function createDrizzlePromotionRepository(
         activeOnly: true,
       });
       return rows.map(toDomainPromotion);
+    },
+    async save(promotion: Promotion) {
+      const existing = await promotionRepo.findById(promotion.id);
+      if (!existing) {
+        await promotionRepo.create({
+          id: promotion.id,
+          store_id: promotion.storeId,
+          type: promotion.type,
+          code: promotion.code,
+          target_product_id: promotion.targetProductId,
+          discount_type: promotion.discount.type,
+          discount_value: promotion.discount.value,
+          min_order_amount: promotion.minOrderAmount.amount,
+          max_uses: promotion.maxUses,
+          used_count: promotion.usedCount,
+          starts_at: promotion.window.startsAt,
+          ends_at: promotion.window.endsAt,
+          is_active: promotion.isActive,
+        });
+        return;
+      }
+      await promotionRepo.update(promotion.id, {
+        code: promotion.code,
+        target_product_id: promotion.targetProductId,
+        discount_type: promotion.discount.type,
+        discount_value: promotion.discount.value,
+        min_order_amount: promotion.minOrderAmount.amount,
+        max_uses: promotion.maxUses,
+        starts_at: promotion.window.startsAt,
+        ends_at: promotion.window.endsAt,
+        is_active: promotion.isActive,
+      });
+    },
+    async deleteById(promotionId: string) {
+      await promotionRepo.deleteById(promotionId);
     },
   };
 }

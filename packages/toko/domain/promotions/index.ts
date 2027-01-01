@@ -3,10 +3,12 @@ export {
   consumePromotionUse,
   createPromotion,
   isPromotionUsableAt,
+  updatePromotion,
   validateVoucherForSubtotal,
   type CreatePromotionInput,
   type Promotion,
   type PromotionType,
+  type UpdatePromotionPatch,
 } from "./entities/promotion.ts";
 export {
   PromotionDomainError,

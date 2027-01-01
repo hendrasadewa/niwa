@@ -60,6 +60,9 @@ function setupRepos() {
   };
 
   const promotionRepo: PromotionRepository = {
+    async findById(id) {
+      return promotions.find((p) => p.id === id) ?? null;
+    },
     async findVoucherByCode(storeId, code) {
       return (
         promotions.find(
@@ -69,6 +72,15 @@ function setupRepos() {
     },
     async listActiveByStore(storeId) {
       return promotions.filter((p) => p.storeId === storeId && p.isActive);
+    },
+    async save(promo) {
+      const idx = promotions.findIndex((p) => p.id === promo.id);
+      if (idx >= 0) promotions[idx] = promo;
+      else promotions.push(promo);
+    },
+    async deleteById(id) {
+      const idx = promotions.findIndex((p) => p.id === id);
+      if (idx >= 0) promotions.splice(idx, 1);
     },
   };
 

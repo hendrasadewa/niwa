@@ -1,4 +1,9 @@
-import { executeValidateVoucher } from "@niwa/toko/application";
+import {
+  executeCreatePromotion,
+  executeDeletePromotion,
+  executeUpdatePromotion,
+  executeValidateVoucher,
+} from "@niwa/toko/application";
 import { isPromotionUsableAt } from "@niwa/toko/domain/promotions";
 import type {
   CreatePromotionInput,
@@ -6,6 +11,7 @@ import type {
   UpdatePromotionInput,
   ValidateVoucherInput,
 } from "@niwa/toko-validators";
+import { createDrizzleProductRepository } from "../adapters/product-repository";
 import {
   createDrizzlePromotionRepository,
   toDomainPromotion,
@@ -108,45 +114,35 @@ export function createPromotionService(deps: {
       input: CreatePromotionInput
     ): Promise<PromotionDto> {
       await storeService.assertStoreOwner(storeId, user);
+      const promoId = generateId("promo");
 
-      const normalizedCode =
-        input.type === "voucher" && input.code
-          ? input.code.trim().toUpperCase()
-          : null;
-
-      if (normalizedCode) {
-        const existing = await promotionRepo.findVoucherByCode(
-          storeId,
-          normalizedCode
+      try {
+        await executeCreatePromotion(
+          {
+            promotionRepo: createDrizzlePromotionRepository(promotionRepo),
+            productRepo: createDrizzleProductRepository(productRepo),
+          },
+          {
+            id: promoId,
+            storeId,
+            type: input.type,
+            code: input.code,
+            targetProductId: input.target_product_id,
+            discountType: input.discount_type,
+            discountValue: input.discount_value,
+            minOrderAmount: input.min_order_amount ?? 0,
+            maxUses: input.max_uses ?? null,
+            startsAt: input.starts_at,
+            endsAt: input.ends_at,
+            isActive: input.is_active ?? true,
+          }
         );
-        if (existing) throw TokoErrors.voucherCodeTaken(normalizedCode);
+      } catch (err) {
+        mapTokoDomainError(err);
       }
 
-      if (input.type === "item_discount" && input.target_product_id) {
-        const product = await productRepo.findById(input.target_product_id);
-        if (!product || product.store_id !== storeId) {
-          throw TokoErrors.productNotFound();
-        }
-      }
-
-      const row = await promotionRepo.create({
-        id: generateId("promo"),
-        store_id: storeId,
-        type: input.type,
-        code: normalizedCode,
-        target_product_id:
-          input.type === "item_discount" ? (input.target_product_id ?? null) : null,
-        discount_type: input.discount_type,
-        discount_value: input.discount_value,
-        min_order_amount: input.min_order_amount ?? 0,
-        max_uses: input.max_uses ?? null,
-        used_count: 0,
-        starts_at: input.starts_at,
-        ends_at: input.ends_at,
-        is_active: input.is_active ?? true,
-      });
-
-      const [hydrated] = await hydratePromotions([row]);
+      const row = await promotionRepo.findById(promoId);
+      const [hydrated] = await hydratePromotions([row!]);
       return hydrated!;
     },
 
@@ -157,33 +153,29 @@ export function createPromotionService(deps: {
       input: UpdatePromotionInput
     ): Promise<PromotionDto> {
       await storeService.assertStoreOwner(storeId, user);
-      const existing = await promotionRepo.findById(promoId);
-      if (!existing || existing.store_id !== storeId) {
-        throw TokoErrors.promotionNotFound();
+
+      try {
+        await executeUpdatePromotion(
+          { promotionRepo: createDrizzlePromotionRepository(promotionRepo) },
+          {
+            storeId,
+            promotionId: promoId,
+            code: input.code,
+            targetProductId: input.target_product_id,
+            discountType: input.discount_type,
+            discountValue: input.discount_value,
+            minOrderAmount: input.min_order_amount,
+            maxUses: input.max_uses,
+            startsAt: input.starts_at,
+            endsAt: input.ends_at,
+            isActive: input.is_active,
+          }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
       }
 
-      const updated = await promotionRepo.update(promoId, {
-        ...(input.code !== undefined
-          ? { code: input.code ? input.code.trim().toUpperCase() : null }
-          : {}),
-        ...(input.target_product_id !== undefined
-          ? { target_product_id: input.target_product_id }
-          : {}),
-        ...(input.discount_type !== undefined
-          ? { discount_type: input.discount_type }
-          : {}),
-        ...(input.discount_value !== undefined
-          ? { discount_value: input.discount_value }
-          : {}),
-        ...(input.min_order_amount !== undefined
-          ? { min_order_amount: input.min_order_amount }
-          : {}),
-        ...(input.max_uses !== undefined ? { max_uses: input.max_uses } : {}),
-        ...(input.starts_at !== undefined ? { starts_at: input.starts_at } : {}),
-        ...(input.ends_at !== undefined ? { ends_at: input.ends_at } : {}),
-        ...(input.is_active !== undefined ? { is_active: input.is_active } : {}),
-      });
-
+      const updated = await promotionRepo.findById(promoId);
       const [hydrated] = await hydratePromotions([updated!]);
       return hydrated!;
     },
@@ -194,11 +186,15 @@ export function createPromotionService(deps: {
       user: AuthUser
     ): Promise<void> {
       await storeService.assertStoreOwner(storeId, user);
-      const existing = await promotionRepo.findById(promoId);
-      if (!existing || existing.store_id !== storeId) {
-        throw TokoErrors.promotionNotFound();
+
+      try {
+        await executeDeletePromotion(
+          { promotionRepo: createDrizzlePromotionRepository(promotionRepo) },
+          { storeId, promotionId: promoId }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
       }
-      await promotionRepo.deleteById(promoId);
     },
   };
 }

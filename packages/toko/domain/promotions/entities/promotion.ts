@@ -150,6 +150,55 @@ export function applyItemDiscount(
   );
 }
 
+export interface UpdatePromotionPatch {
+  code?: string | null;
+  targetProductId?: string | null;
+  discount?: Discount;
+  minOrderAmount?: Money;
+  maxUses?: number | null;
+  window?: DateWindow;
+  isActive?: boolean;
+}
+
+export function updatePromotion(
+  promotion: Promotion,
+  patch: UpdatePromotionPatch
+): Promotion {
+  const nextMaxUses =
+    patch.maxUses !== undefined ? patch.maxUses : promotion.maxUses;
+  if (nextMaxUses !== null && (!Number.isInteger(nextMaxUses) || nextMaxUses <= 0)) {
+    throw new PromotionDomainError(
+      "INVALID_PROMOTION",
+      "Promotion maxUses must be a positive integer when set"
+    );
+  }
+
+  const nextCode =
+    promotion.type === "voucher"
+      ? patch.code !== undefined
+        ? patch.code
+          ? normalizeVoucherCode(patch.code)
+          : null
+        : promotion.code
+      : null;
+
+  return Object.freeze({
+    ...promotion,
+    code: nextCode,
+    targetProductId:
+      promotion.type === "item_discount"
+        ? patch.targetProductId !== undefined
+          ? patch.targetProductId
+          : promotion.targetProductId
+        : null,
+    discount: patch.discount ?? promotion.discount,
+    minOrderAmount: patch.minOrderAmount ?? promotion.minOrderAmount,
+    maxUses: nextMaxUses,
+    window: patch.window ?? promotion.window,
+    isActive: patch.isActive ?? promotion.isActive,
+  });
+}
+
 export function consumePromotionUse(promotion: Promotion): Promotion {
   if (promotion.maxUses !== null && promotion.usedCount >= promotion.maxUses) {
     throw new PromotionDomainError(

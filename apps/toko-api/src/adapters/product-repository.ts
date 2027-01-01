@@ -141,3 +141,22 @@ export function createDrizzleProductRepository(
     },
   };
 }
+
+/**
+ * Staging ProductRepository that reads live aggregates from D1 while deferring writes
+ * so multi-table graph writes (tags, dimensions, audit diffs) commit via ProductRepo.
+ */
+export function createStagingProductRepository(
+  productRepo: ProductRepo
+): ProductRepository {
+  const drizzleRepo = createDrizzleProductRepository(productRepo);
+  return {
+    findById: (productId: string) => drizzleRepo.findById(productId),
+    async save() {
+      // Deferred to ProductRepo graph/column writer
+    },
+    async deleteById() {
+      // Deferred to ProductRepo writer
+    },
+  };
+}
