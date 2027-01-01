@@ -1,17 +1,13 @@
 import {
+  executeCheckoutPreorder,
+  executeCheckoutReadyStock,
+  executeCreateManualOrder,
+} from "@niwa/toko/application";
+import {
   submitPaymentProof,
   transitionOrderStatus,
   verifyOrderPayment,
 } from "@niwa/toko/domain/orders";
-import {
-  calculateBatchDpAmount,
-  reserveBatchQuota,
-} from "@niwa/toko/domain/preorder-batches";
-import {
-  applyItemDiscount,
-  calculateDiscount,
-  createDiscount,
-} from "@niwa/toko/domain/promotions";
 import { createMoney } from "@niwa/toko/domain/shared";
 import type {
   ChannelBreakdownDto,
@@ -26,9 +22,8 @@ import type {
   SubmitPaymentProofInput,
   VerifyPaymentInput,
 } from "@niwa/toko-validators";
+import { createCheckoutStagingRepos } from "../adapters/checkout-staging";
 import { toDomainOrder } from "../adapters/order-repository";
-import { toDomainPreorderBatch } from "../adapters/preorder-batch-repository";
-import { createDrizzlePromotionRepository } from "../adapters/promotion-repository";
 import { TokoErrors } from "../errors";
 import { mapTokoDomainError } from "../errors/map-domain-error";
 import type { CustomerRepo } from "../repositories/customer";
@@ -45,7 +40,6 @@ import {
   normalizePhone,
 } from "../utils/id";
 import { toOrderDto } from "./mappers";
-import { createPromotionService } from "./promotion";
 import { createStoreService } from "./store";
 
 const REVENUE_STATUSES = new Set<string>([
@@ -72,24 +66,6 @@ export function createOrderService(deps: {
     orderRepo,
   } = deps;
   const storeService = createStoreService({ storeRepo });
-  const promotionService = createPromotionService({
-    storeRepo,
-    productRepo,
-    promotionRepo,
-  });
-
-  async function resolveItemDiscount(
-    storeId: string,
-    productId: string,
-    unitPrice: number
-  ): Promise<number> {
-    const domainPromos =
-      await createDrizzlePromotionRepository(promotionRepo).listActiveByStore(
-        storeId
-      );
-    return applyItemDiscount(domainPromos, productId, createMoney(unitPrice))
-      .amount;
-  }
 
   return {
     async checkoutReadyStock(
@@ -97,125 +73,14 @@ export function createOrderService(deps: {
       input: ReadyStockCheckoutInput
     ): Promise<OrderDto> {
       const store = await storeService.getBySlug(storeSlug);
-      const productIds = Array.from(new Set(input.items.map((i) => i.product_id)));
-      const [prodRows, allVariants, legacyPrices] = await Promise.all([
-        productRepo.findByIds(productIds),
-        productRepo.listVariantsByProductIds(productIds),
-        productRepo.listActivePricesForProducts(productIds),
-      ]);
-      const variantIds = allVariants.map((v) => v.id);
-      const variantPrices =
-        variantIds.length > 0
-          ? await productRepo.listActivePricesForVariants(variantIds)
-          : [];
-      const prodMap = new Map(prodRows.map((p) => [p.id, p]));
-      const variantMap = new Map(allVariants.map((v) => [v.id, v]));
-      const defaultVariantByProduct = new Map<string, (typeof allVariants)[number]>();
-      for (const v of allVariants) {
-        if (!defaultVariantByProduct.has(v.product_id) || v.is_default) {
-          defaultVariantByProduct.set(v.product_id, v);
-        }
-      }
-      const variantPriceMap = new Map(
-        variantPrices
-          .filter((p) => p.variant_id)
-          .map((p) => [p.variant_id!, p])
-      );
-      const legacyPriceMap = new Map(legacyPrices.map((p) => [p.product_id, p]));
-
       const now = new Date().toISOString();
       const orderId = generateId("ord");
-      let subtotal = 0;
-      const itemsToInsert: Array<{
-        id: string;
-        order_id: string;
-        product_id: string;
-        variant_id: string | null;
-        product_code_snapshot: string | null;
-        product_name_snapshot: string;
-        variant_label_snapshot: string | null;
-        unit_price_snapshot: number;
-        cost_price_snapshot: number;
-        quantity: number;
-        line_total: number;
-      }> = [];
-      const stockDecrements: Array<{
-        productId: string;
-        variantId?: string | null;
-        quantity: number;
-      }> = [];
-
-      for (const reqItem of input.items) {
-        const product = prodMap.get(reqItem.product_id);
-        if (!product || product.store_id !== store.id || !product.is_active) {
-          throw TokoErrors.productNotFound();
-        }
-        if (product.type !== "ready_stock") {
-          throw TokoErrors.productTypeMismatch("ready_stock");
-        }
-
-        const variant = reqItem.variant_id
-          ? variantMap.get(reqItem.variant_id)
-          : defaultVariantByProduct.get(product.id);
-        if (
-          reqItem.variant_id &&
-          (!variant || variant.product_id !== product.id || !variant.is_active)
-        ) {
-          throw TokoErrors.variantNotFound();
-        }
-
-        const availableStock = variant ? variant.stock_qty : product.stock_qty;
-        if (availableStock < reqItem.quantity) {
-          const itemName = variant
-            ? `${product.name} (${variant.label})`
-            : product.name;
-          throw TokoErrors.insufficientStock(itemName, availableStock);
-        }
-
-        const activePrice =
-          (variant ? variantPriceMap.get(variant.id) : undefined) ??
-          legacyPriceMap.get(product.id);
-        const baseUnitPrice = activePrice?.price ?? 0;
-        // Apply item discount if no voucher is stacked (non-stackable rule)
-        const effectiveUnitPrice = input.voucher_code
-          ? baseUnitPrice
-          : await resolveItemDiscount(store.id, product.id, baseUnitPrice);
-        const lineTotal = effectiveUnitPrice * reqItem.quantity;
-        subtotal += lineTotal;
-
-        itemsToInsert.push({
-          id: generateId("oi"),
-          order_id: orderId,
-          product_id: product.id,
-          variant_id: variant?.id ?? null,
-          product_code_snapshot: product.product_code || null,
-          product_name_snapshot: product.name,
-          variant_label_snapshot: variant?.label ?? null,
-          unit_price_snapshot: effectiveUnitPrice,
-          cost_price_snapshot: activePrice?.cost_price ?? 0,
-          quantity: reqItem.quantity,
-          line_total: lineTotal,
-        });
-        stockDecrements.push({
-          productId: product.id,
-          variantId: variant?.id ?? null,
-          quantity: reqItem.quantity,
-        });
-      }
-
-      let promoId: string | null = null;
-      let discountAmount = 0;
-      if (input.voucher_code && input.voucher_code.trim().length > 0) {
-        const validated = await promotionService.validateVoucher(store.id, {
-          code: input.voucher_code,
-          subtotal,
-        });
-        promoId = validated.promotion.id;
-        discountAmount = validated.discount_amount;
-      }
-
-      const shippingFee = input.shipping_fee ?? 0;
-      const totalAmount = Math.max(0, subtotal - discountAmount) + shippingFee;
+      const seq = (await orderRepo.countByStore(store.id)) + 1;
+      const staging = createCheckoutStagingRepos({
+        productRepo,
+        batchRepo,
+        promotionRepo,
+      });
 
       const customer = await customerRepo.upsert({
         id: generateId("cust"),
@@ -228,32 +93,77 @@ export function createOrderService(deps: {
         updated_at: now,
       });
 
-      const seq = (await orderRepo.countByStore(store.id)) + 1;
+      let checkout;
+      try {
+        checkout = await executeCheckoutReadyStock(
+          {
+            productRepo: staging.productRepo,
+            promotionRepo: staging.promotionRepo,
+            orderRepo: staging.orderRepo,
+            generateOrderItemId: () => generateId("oi"),
+          },
+          {
+            orderId,
+            storeId: store.id,
+            customerId: customer.id,
+            orderNumber: generateOrderNumber(seq),
+            orderToken: generateOrderToken(28),
+            items: input.items.map((i) => ({
+              productId: i.product_id,
+              variantId: i.variant_id,
+              quantity: i.quantity,
+            })),
+            voucherCode: input.voucher_code,
+            shippingFeeAmount: input.shipping_fee ?? 0,
+            nowIso: now,
+          }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
+      }
+
+      const { order, appliedPromotionId } = checkout;
       const created = await orderRepo.createOrderAtomic({
         order: {
-          id: orderId,
-          store_id: store.id,
-          customer_id: customer.id,
-          order_number: generateOrderNumber(seq),
-          order_token: generateOrderToken(28),
-          order_type: "ready_stock",
-          preorder_batch_id: null,
+          id: order.id,
+          store_id: order.storeId,
+          customer_id: order.customerId,
+          order_number: order.orderNumber,
+          order_token: order.orderToken,
+          order_type: order.orderType,
+          preorder_batch_id: order.preorderBatchId,
           channel: "microsite",
-          subtotal,
-          promo_id: promoId,
-          discount_amount: discountAmount,
-          shipping_fee: shippingFee,
-          total_amount: totalAmount,
-          payment_plan: "full",
-          dp_amount_due: 0,
-          status: "pending_payment",
+          subtotal: order.subtotal.amount,
+          promo_id: appliedPromotionId,
+          discount_amount: order.discountAmount.amount,
+          shipping_fee: order.shippingFee.amount,
+          total_amount: order.totalAmount.amount,
+          payment_plan: order.paymentPlan,
+          dp_amount_due: order.dpAmountDue.amount,
+          status: order.status,
           notes: input.notes || null,
           created_at: now,
           updated_at: now,
         },
-        items: itemsToInsert,
-        stockDecrements,
-        promoId,
+        items: order.items.map((item) => ({
+          id: item.id,
+          order_id: order.id,
+          product_id: item.productId,
+          variant_id: item.variantId,
+          product_code_snapshot: staging.productCodes.get(item.productId) || null,
+          product_name_snapshot: item.productNameSnapshot,
+          variant_label_snapshot: item.variantLabelSnapshot,
+          unit_price_snapshot: item.unitPriceSnapshot.amount,
+          cost_price_snapshot: item.costPriceSnapshot.amount,
+          quantity: item.quantity,
+          line_total: item.lineTotal.amount,
+        })),
+        stockDecrements: order.items.map((item) => ({
+          productId: item.productId,
+          variantId: item.variantId,
+          quantity: item.quantity,
+        })),
+        promoId: appliedPromotionId,
       });
 
       return toOrderDto(created, { includeCostPrice: false });
@@ -264,65 +174,15 @@ export function createOrderService(deps: {
       input: PreorderCheckoutInput
     ): Promise<OrderDto> {
       const store = await storeService.getBySlug(storeSlug);
-      const batch = await batchRepo.findById(input.preorder_batch_id);
-      if (!batch || batch.store_id !== store.id) {
-        throw TokoErrors.batchNotFound();
-      }
-      const domainBatch = toDomainPreorderBatch(batch);
-      try {
-        reserveBatchQuota(domainBatch, input.quantity);
-        if (input.payment_plan === "dp") {
-          calculateBatchDpAmount(domainBatch, createMoney(1));
-        }
-      } catch (err) {
-        mapTokoDomainError(err);
-      }
-
-      const product = await productRepo.findById(batch.product_id);
-      if (!product || !product.is_active) throw TokoErrors.productNotFound();
-
-      const productVariantsList = await productRepo.listVariantsByProduct(
-        product.id
-      );
-      const selectedVariant = input.variant_id
-        ? productVariantsList.find(
-            (v) => v.id === input.variant_id && v.is_active
-          )
-        : (productVariantsList.find((v) => v.is_default) ??
-          productVariantsList[0]);
-      if (input.variant_id && !selectedVariant) {
-        throw TokoErrors.variantNotFound();
-      }
-
-      const activePrice = selectedVariant
-        ? ((await productRepo.findActivePriceForVariant(selectedVariant.id)) ??
-          (await productRepo.findActivePrice(product.id)))
-        : await productRepo.findActivePrice(product.id);
-      const baseUnitPrice = activePrice?.price ?? 0;
-      const effectiveUnitPrice = input.voucher_code
-        ? baseUnitPrice
-        : await resolveItemDiscount(store.id, product.id, baseUnitPrice);
-
-      const subtotal = effectiveUnitPrice * input.quantity;
-      let promoId: string | null = null;
-      let discountAmount = 0;
-      if (input.voucher_code && input.voucher_code.trim().length > 0) {
-        const validated = await promotionService.validateVoucher(store.id, {
-          code: input.voucher_code,
-          subtotal,
-        });
-        promoId = validated.promotion.id;
-        discountAmount = validated.discount_amount;
-      }
-
-      const shippingFee = input.shipping_fee ?? 0;
-      const totalAmount = Math.max(0, subtotal - discountAmount) + shippingFee;
-      const dpAmountDue =
-        input.payment_plan === "dp"
-          ? calculateBatchDpAmount(domainBatch, createMoney(totalAmount)).amount
-          : 0;
-
       const now = new Date().toISOString();
+      const orderId = generateId("ord");
+      const seq = (await orderRepo.countByStore(store.id)) + 1;
+      const staging = createCheckoutStagingRepos({
+        productRepo,
+        batchRepo,
+        promotionRepo,
+      });
+
       const customer = await customerRepo.upsert({
         id: generateId("cust"),
         store_id: store.id,
@@ -334,47 +194,76 @@ export function createOrderService(deps: {
         updated_at: now,
       });
 
-      const orderId = generateId("ord");
-      const seq = (await orderRepo.countByStore(store.id)) + 1;
+      let checkout;
+      try {
+        checkout = await executeCheckoutPreorder(
+          {
+            batchRepo: staging.batchRepo,
+            productRepo: staging.productRepo,
+            promotionRepo: staging.promotionRepo,
+            orderRepo: staging.orderRepo,
+            generateOrderItemId: () => generateId("oi"),
+          },
+          {
+            orderId,
+            storeId: store.id,
+            customerId: customer.id,
+            orderNumber: generateOrderNumber(seq),
+            orderToken: generateOrderToken(28),
+            preorderBatchId: input.preorder_batch_id,
+            variantId: input.variant_id,
+            quantity: input.quantity,
+            paymentPlan: input.payment_plan,
+            voucherCode: input.voucher_code,
+            shippingFeeAmount: input.shipping_fee ?? 0,
+            nowIso: now,
+          }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
+      }
+
+      const { order, appliedPromotionId } = checkout;
       const created = await orderRepo.createOrderAtomic({
         order: {
-          id: orderId,
-          store_id: store.id,
-          customer_id: customer.id,
-          order_number: generateOrderNumber(seq),
-          order_token: generateOrderToken(28),
-          order_type: "preorder",
-          preorder_batch_id: batch.id,
+          id: order.id,
+          store_id: order.storeId,
+          customer_id: order.customerId,
+          order_number: order.orderNumber,
+          order_token: order.orderToken,
+          order_type: order.orderType,
+          preorder_batch_id: order.preorderBatchId,
           channel: "microsite",
-          subtotal,
-          promo_id: promoId,
-          discount_amount: discountAmount,
-          shipping_fee: shippingFee,
-          total_amount: totalAmount,
-          payment_plan: input.payment_plan,
-          dp_amount_due: dpAmountDue,
-          status: "pending_payment",
+          subtotal: order.subtotal.amount,
+          promo_id: appliedPromotionId,
+          discount_amount: order.discountAmount.amount,
+          shipping_fee: order.shippingFee.amount,
+          total_amount: order.totalAmount.amount,
+          payment_plan: order.paymentPlan,
+          dp_amount_due: order.dpAmountDue.amount,
+          status: order.status,
           notes: input.notes || null,
           created_at: now,
           updated_at: now,
         },
-        items: [
-          {
-            id: generateId("oi"),
-            order_id: orderId,
-            product_id: product.id,
-            variant_id: selectedVariant?.id ?? null,
-            product_code_snapshot: product.product_code || null,
-            product_name_snapshot: product.name,
-            variant_label_snapshot: selectedVariant?.label ?? null,
-            unit_price_snapshot: effectiveUnitPrice,
-            cost_price_snapshot: activePrice?.cost_price ?? 0,
-            quantity: input.quantity,
-            line_total: subtotal,
-          },
-        ],
-        batchReserve: { batchId: batch.id, quantity: input.quantity },
-        promoId,
+        items: order.items.map((item) => ({
+          id: item.id,
+          order_id: order.id,
+          product_id: item.productId,
+          variant_id: item.variantId,
+          product_code_snapshot: staging.productCodes.get(item.productId) || null,
+          product_name_snapshot: item.productNameSnapshot,
+          variant_label_snapshot: item.variantLabelSnapshot,
+          unit_price_snapshot: item.unitPriceSnapshot.amount,
+          cost_price_snapshot: item.costPriceSnapshot.amount,
+          quantity: item.quantity,
+          line_total: item.lineTotal.amount,
+        })),
+        batchReserve: {
+          batchId: input.preorder_batch_id,
+          quantity: input.quantity,
+        },
+        promoId: appliedPromotionId,
       });
 
       return toOrderDto(created, { includeCostPrice: false });
@@ -386,139 +275,14 @@ export function createOrderService(deps: {
       input: ManualOrderInput
     ): Promise<OrderDto> {
       await storeService.assertStoreOwner(storeId, user);
-      const productIds = Array.from(new Set(input.items.map((i) => i.product_id)));
-      const [prodRows, allVariants, legacyPrices] = await Promise.all([
-        productRepo.findByIds(productIds),
-        productRepo.listVariantsByProductIds(productIds),
-        productRepo.listActivePricesForProducts(productIds),
-      ]);
-      const variantIds = allVariants.map((v) => v.id);
-      const variantPrices =
-        variantIds.length > 0
-          ? await productRepo.listActivePricesForVariants(variantIds)
-          : [];
-      const prodMap = new Map(prodRows.map((p) => [p.id, p]));
-      const variantMap = new Map(allVariants.map((v) => [v.id, v]));
-      const defaultVariantByProduct = new Map<string, (typeof allVariants)[number]>();
-      for (const v of allVariants) {
-        if (!defaultVariantByProduct.has(v.product_id) || v.is_default) {
-          defaultVariantByProduct.set(v.product_id, v);
-        }
-      }
-      const variantPriceMap = new Map(
-        variantPrices
-          .filter((p) => p.variant_id)
-          .map((p) => [p.variant_id!, p])
-      );
-      const legacyPriceMap = new Map(legacyPrices.map((p) => [p.product_id, p]));
-
-      let batch: Awaited<ReturnType<PreorderBatchRepo["findById"]>> = null;
-      if (input.order_type === "preorder" && input.preorder_batch_id) {
-        batch = await batchRepo.findById(input.preorder_batch_id);
-        if (!batch || batch.store_id !== storeId) {
-          throw TokoErrors.batchNotFound();
-        }
-      }
-
       const now = new Date().toISOString();
       const orderId = generateId("ord");
-      let subtotal = 0;
-      let totalQty = 0;
-      const itemsToInsert: Array<{
-        id: string;
-        order_id: string;
-        product_id: string;
-        variant_id: string | null;
-        product_code_snapshot: string | null;
-        product_name_snapshot: string;
-        variant_label_snapshot: string | null;
-        unit_price_snapshot: number;
-        cost_price_snapshot: number;
-        quantity: number;
-        line_total: number;
-      }> = [];
-      const stockDecrements: Array<{
-        productId: string;
-        variantId?: string | null;
-        quantity: number;
-      }> = [];
-
-      for (const reqItem of input.items) {
-        const product = prodMap.get(reqItem.product_id);
-        if (!product || product.store_id !== storeId) {
-          throw TokoErrors.productNotFound();
-        }
-        if (product.type !== input.order_type) {
-          throw TokoErrors.productTypeMismatch(input.order_type);
-        }
-
-        const variant = reqItem.variant_id
-          ? variantMap.get(reqItem.variant_id)
-          : defaultVariantByProduct.get(product.id);
-        if (reqItem.variant_id && (!variant || variant.product_id !== product.id)) {
-          throw TokoErrors.variantNotFound();
-        }
-
-        const availableStock = variant ? variant.stock_qty : product.stock_qty;
-        if (
-          input.order_type === "ready_stock" &&
-          availableStock < reqItem.quantity
-        ) {
-          const itemName = variant
-            ? `${product.name} (${variant.label})`
-            : product.name;
-          throw TokoErrors.insufficientStock(itemName, availableStock);
-        }
-        const activePrice =
-          (variant ? variantPriceMap.get(variant.id) : undefined) ??
-          legacyPriceMap.get(product.id);
-        const unitPrice = activePrice?.price ?? 0;
-        const lineTotal = unitPrice * reqItem.quantity;
-        subtotal += lineTotal;
-        totalQty += reqItem.quantity;
-        itemsToInsert.push({
-          id: generateId("oi"),
-          order_id: orderId,
-          product_id: product.id,
-          variant_id: variant?.id ?? null,
-          product_code_snapshot: product.product_code || null,
-          product_name_snapshot: product.name,
-          variant_label_snapshot: variant?.label ?? null,
-          unit_price_snapshot: unitPrice,
-          cost_price_snapshot: activePrice?.cost_price ?? 0,
-          quantity: reqItem.quantity,
-          line_total: lineTotal,
-        });
-        if (input.order_type === "ready_stock") {
-          stockDecrements.push({
-            productId: product.id,
-            variantId: variant?.id ?? null,
-            quantity: reqItem.quantity,
-          });
-        }
-      }
-
-      if (batch) {
-        const remaining = Math.max(0, batch.max_quota - batch.reserved_qty);
-        if (totalQty > remaining) {
-          throw TokoErrors.batchQuotaExceeded(remaining);
-        }
-      }
-
-      const shippingFee = input.shipping_fee ?? 0;
-      const totalAmount = subtotal + shippingFee;
-      const dpAmountDue =
-        input.payment_plan === "dp"
-          ? batch && batch.allow_dp
-            ? calculateBatchDpAmount(
-                toDomainPreorderBatch(batch),
-                createMoney(totalAmount)
-              ).amount
-            : calculateDiscount(
-                createDiscount("percentage", batch?.dp_percentage ?? 50),
-                createMoney(totalAmount)
-              ).amount
-          : 0;
+      const seq = (await orderRepo.countByStore(storeId)) + 1;
+      const staging = createCheckoutStagingRepos({
+        productRepo,
+        batchRepo,
+        promotionRepo,
+      });
 
       const customer = await customerRepo.upsert({
         id: generateId("cust"),
@@ -531,43 +295,87 @@ export function createOrderService(deps: {
         updated_at: now,
       });
 
-      const initialStatus: OrderStatus = input.mark_as_paid
-        ? input.payment_plan === "dp"
-          ? "dp_paid"
-          : "paid"
-        : "pending_payment";
+      let checkout;
+      try {
+        checkout = await executeCreateManualOrder(
+          {
+            productRepo: staging.productRepo,
+            batchRepo: staging.batchRepo,
+            orderRepo: staging.orderRepo,
+            generateOrderItemId: () => generateId("oi"),
+          },
+          {
+            orderId,
+            storeId,
+            customerId: customer.id,
+            orderNumber: generateOrderNumber(seq),
+            orderToken: generateOrderToken(28),
+            orderType: input.order_type,
+            preorderBatchId:
+              input.order_type === "preorder"
+                ? (input.preorder_batch_id ?? null)
+                : null,
+            items: input.items.map((i) => ({
+              productId: i.product_id,
+              variantId: i.variant_id,
+              quantity: i.quantity,
+            })),
+            paymentPlan: input.payment_plan,
+            shippingFeeAmount: input.shipping_fee ?? 0,
+            markAsPaid: input.mark_as_paid,
+            nowIso: now,
+          }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
+      }
 
-      const seq = (await orderRepo.countByStore(storeId)) + 1;
+      const { order, updatedBatch } = checkout;
+      const totalQty = order.items.reduce((sum, i) => sum + i.quantity, 0);
       const created = await orderRepo.createOrderAtomic({
         order: {
-          id: orderId,
-          store_id: storeId,
-          customer_id: customer.id,
-          order_number: generateOrderNumber(seq),
-          order_token: generateOrderToken(28),
-          order_type: input.order_type,
-          preorder_batch_id: batch?.id ?? null,
+          id: order.id,
+          store_id: order.storeId,
+          customer_id: order.customerId,
+          order_number: order.orderNumber,
+          order_token: order.orderToken,
+          order_type: order.orderType,
+          preorder_batch_id: order.preorderBatchId,
           channel: input.channel,
-          subtotal,
+          subtotal: order.subtotal.amount,
           promo_id: null,
-          discount_amount: 0,
-          shipping_fee: shippingFee,
-          total_amount: totalAmount,
-          payment_plan: input.payment_plan,
-          dp_amount_due: dpAmountDue,
-          status: initialStatus,
+          discount_amount: order.discountAmount.amount,
+          shipping_fee: order.shippingFee.amount,
+          total_amount: order.totalAmount.amount,
+          payment_plan: order.paymentPlan,
+          dp_amount_due: order.dpAmountDue.amount,
+          status: order.status,
           notes: input.notes || null,
           created_at: now,
           updated_at: now,
         },
-        items: itemsToInsert,
+        items: order.items.map((item) => ({
+          id: item.id,
+          order_id: order.id,
+          product_id: item.productId,
+          variant_id: item.variantId,
+          product_code_snapshot: staging.productCodes.get(item.productId) || null,
+          product_name_snapshot: item.productNameSnapshot,
+          variant_label_snapshot: item.variantLabelSnapshot,
+          unit_price_snapshot: item.unitPriceSnapshot.amount,
+          cost_price_snapshot: item.costPriceSnapshot.amount,
+          quantity: item.quantity,
+          line_total: item.lineTotal.amount,
+        })),
         initialPayment: input.mark_as_paid
           ? {
               id: generateId("pay"),
-              order_id: orderId,
-              payment_stage: input.payment_plan === "dp" ? "dp" : "full",
+              order_id: order.id,
+              payment_stage: order.paymentPlan === "dp" ? "dp" : "full",
               amount:
-                input.payment_plan === "dp" ? dpAmountDue : totalAmount,
+                order.paymentPlan === "dp"
+                  ? order.dpAmountDue.amount
+                  : order.totalAmount.amount,
               proof_url: null,
               status: "verified",
               verified_by: user.id,
@@ -577,8 +385,16 @@ export function createOrderService(deps: {
             }
           : null,
         stockDecrements:
-          input.order_type === "ready_stock" ? stockDecrements : undefined,
-        batchReserve: batch ? { batchId: batch.id, quantity: totalQty } : null,
+          order.orderType === "ready_stock"
+            ? order.items.map((item) => ({
+                productId: item.productId,
+                variantId: item.variantId,
+                quantity: item.quantity,
+              }))
+            : undefined,
+        batchReserve: updatedBatch
+          ? { batchId: updatedBatch.id, quantity: totalQty }
+          : null,
       });
 
       return toOrderDto(created, { includeCostPrice: true });
