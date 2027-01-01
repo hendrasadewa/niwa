@@ -1,17 +1,17 @@
 import { Hono } from "hono";
-import type { AppEnv } from "../../types/env";
+import type { AppEnv } from "../../../../types/env";
 import {
   CreateCatalogProductTypeSchema,
   UpdateCatalogProductTypeSchema,
   validate,
-} from "../../validators";
-import { getAdminServices } from "./services";
+} from "../../../../validators";
+import { getAdminServices } from "../../services";
 
-export const adminProductTypeRoutes = new Hono<AppEnv>();
+export const storeProductTypesRoutes = new Hono<AppEnv>();
 
-adminProductTypeRoutes.get("/stores/:storeId/product-types", async (c) => {
+storeProductTypesRoutes.get("/", async (c) => {
   const user = c.get("user")!;
-  const storeId = c.req.param("storeId");
+  const storeId = c.req.param("storeId")!;
   const { productTypeService } = getAdminServices(c);
   const product_types = await productTypeService.listAdminForStore(
     storeId,
@@ -20,12 +20,12 @@ adminProductTypeRoutes.get("/stores/:storeId/product-types", async (c) => {
   return c.json({ product_types });
 });
 
-adminProductTypeRoutes.post(
-  "/stores/:storeId/product-types",
+storeProductTypesRoutes.post(
+  "/",
   validate("json", CreateCatalogProductTypeSchema),
   async (c) => {
     const user = c.get("user")!;
-    const storeId = c.req.param("storeId");
+    const storeId = c.req.param("storeId")!;
     const body = c.req.valid("json");
     const { productTypeService } = getAdminServices(c);
     const product_type = await productTypeService.createCustomType(
@@ -37,12 +37,12 @@ adminProductTypeRoutes.post(
   }
 );
 
-adminProductTypeRoutes.patch(
-  "/stores/:storeId/product-types/:typeId",
+storeProductTypesRoutes.patch(
+  "/:typeId",
   validate("json", UpdateCatalogProductTypeSchema),
   async (c) => {
     const user = c.get("user")!;
-    const storeId = c.req.param("storeId");
+    const storeId = c.req.param("storeId")!;
     const typeId = c.req.param("typeId");
     const body = c.req.valid("json");
     const { productTypeService } = getAdminServices(c);
@@ -56,14 +56,11 @@ adminProductTypeRoutes.patch(
   }
 );
 
-adminProductTypeRoutes.delete(
-  "/stores/:storeId/product-types/:typeId",
-  async (c) => {
-    const user = c.get("user")!;
-    const storeId = c.req.param("storeId");
-    const typeId = c.req.param("typeId");
-    const { productTypeService } = getAdminServices(c);
-    await productTypeService.deleteCustomType(storeId, typeId, user);
-    return c.json({ deleted: true });
-  }
-);
+storeProductTypesRoutes.delete("/:typeId", async (c) => {
+  const user = c.get("user")!;
+  const storeId = c.req.param("storeId")!;
+  const typeId = c.req.param("typeId");
+  const { productTypeService } = getAdminServices(c);
+  await productTypeService.deleteCustomType(storeId, typeId, user);
+  return c.json({ deleted: true });
+});

@@ -1,28 +1,28 @@
 import { Hono } from "hono";
-import type { AppEnv } from "../../types/env";
+import type { AppEnv } from "../../../../types/env";
 import {
   CreatePreorderBatchSchema,
   UpdatePreorderBatchSchema,
   validate,
-} from "../../validators";
-import { getAdminServices } from "./services";
+} from "../../../../validators";
+import { getAdminServices } from "../../services";
 
-export const adminPreorderRoutes = new Hono<AppEnv>();
+export const storePreordersRoutes = new Hono<AppEnv>();
 
-adminPreorderRoutes.get("/stores/:storeId/preorders", async (c) => {
+storePreordersRoutes.get("/", async (c) => {
   const user = c.get("user")!;
-  const storeId = c.req.param("storeId");
+  const storeId = c.req.param("storeId")!;
   const { batchService } = getAdminServices(c);
   const batches = await batchService.listAdminByStore(storeId, user);
   return c.json({ batches });
 });
 
-adminPreorderRoutes.post(
-  "/stores/:storeId/preorders",
+storePreordersRoutes.post(
+  "/",
   validate("json", CreatePreorderBatchSchema),
   async (c) => {
     const user = c.get("user")!;
-    const storeId = c.req.param("storeId");
+    const storeId = c.req.param("storeId")!;
     const body = c.req.valid("json");
     const { batchService } = getAdminServices(c);
     const batch = await batchService.createBatch(storeId, user, body);
@@ -30,12 +30,12 @@ adminPreorderRoutes.post(
   }
 );
 
-adminPreorderRoutes.patch(
-  "/stores/:storeId/preorders/:batchId",
+storePreordersRoutes.patch(
+  "/:batchId",
   validate("json", UpdatePreorderBatchSchema),
   async (c) => {
     const user = c.get("user")!;
-    const storeId = c.req.param("storeId");
+    const storeId = c.req.param("storeId")!;
     const batchId = c.req.param("batchId");
     const body = c.req.valid("json");
     const { batchService } = getAdminServices(c);
@@ -44,9 +44,9 @@ adminPreorderRoutes.patch(
   }
 );
 
-adminPreorderRoutes.delete("/stores/:storeId/preorders/:batchId", async (c) => {
+storePreordersRoutes.delete("/:batchId", async (c) => {
   const user = c.get("user")!;
-  const storeId = c.req.param("storeId");
+  const storeId = c.req.param("storeId")!;
   const batchId = c.req.param("batchId");
   const { batchService } = getAdminServices(c);
   await batchService.deleteBatch(storeId, batchId, user);
