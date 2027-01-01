@@ -1,0 +1,248 @@
+import { addMoney, createMoney, type Money } from "../../shared/index.ts";
+import { OrderDomainError } from "../errors.ts";
+import type { OrderItem } from "./order-item.ts";
+import {
+  createOrderPayment,
+  type OrderPayment,
+  type PaymentStage,
+} from "./order-payment.ts";
+
+export type OrderType = "ready_stock" | "preorder";
+export type PaymentPlan = "full" | "dp";
+export type OrderStatus =
+  | "pending_payment"
+  | "dp_paid"
+  | "paid"
+  | "in_production"
+  | "ready_to_ship"
+  | "completed"
+  | "cancelled";
+
+export interface Order {
+  readonly id: string;
+  readonly storeId: string;
+  readonly customerId: string;
+  readonly orderNumber: string;
+  readonly orderToken: string;
+  readonly orderType: OrderType;
+  readonly preorderBatchId: string | null;
+  readonly items: readonly OrderItem[];
+  readonly payments: readonly OrderPayment[];
+  readonly subtotal: Money;
+  readonly discountAmount: Money;
+  readonly shippingFee: Money;
+  readonly totalAmount: Money;
+  readonly paymentPlan: PaymentPlan;
+  readonly dpAmountDue: Money;
+  readonly status: OrderStatus;
+}
+
+export interface CreateOrderInput {
+  id: string;
+  storeId: string;
+  customerId: string;
+  orderNumber: string;
+  orderToken: string;
+  orderType: OrderType;
+  preorderBatchId?: string | null;
+  items: readonly OrderItem[];
+  payments?: readonly OrderPayment[];
+  discountAmount?: Money;
+  shippingFee?: Money;
+  paymentPlan?: PaymentPlan;
+  dpAmountDue?: Money;
+  status?: OrderStatus;
+}
+
+export function createOrder(input: CreateOrderInput): Order {
+  if (!input.id.trim() || !input.storeId.trim() || !input.customerId.trim()) {
+    throw new OrderDomainError(
+      "INVALID_ORDER",
+      "Order requires id, storeId, and customerId"
+    );
+  }
+  if (input.items.length === 0) {
+    throw new OrderDomainError(
+      "INVALID_ORDER",
+      "Order must contain at least one item"
+    );
+  }
+
+  const subtotal = input.items.reduce(
+    (sum, item) => addMoney(sum, item.lineTotal),
+    createMoney(0)
+  );
+  const discountAmount = input.discountAmount ?? createMoney(0);
+  const shippingFee = input.shippingFee ?? createMoney(0);
+  const totalAmount = createMoney(
+    Math.max(0, subtotal.amount - discountAmount.amount + shippingFee.amount)
+  );
+  const paymentPlan = input.paymentPlan ?? "full";
+  const dpAmountDue =
+    paymentPlan === "dp"
+      ? (input.dpAmountDue ?? createMoney(0))
+      : createMoney(0);
+
+  return Object.freeze({
+    id: input.id.trim(),
+    storeId: input.storeId.trim(),
+    customerId: input.customerId.trim(),
+    orderNumber: input.orderNumber,
+    orderToken: input.orderToken,
+    orderType: input.orderType,
+    preorderBatchId: input.preorderBatchId ?? null,
+    items: Object.freeze([...input.items]),
+    payments: Object.freeze([...(input.payments ?? [])]),
+    subtotal,
+    discountAmount,
+    shippingFee,
+    totalAmount,
+    paymentPlan,
+    dpAmountDue,
+    status: input.status ?? "pending_payment",
+  });
+}
+
+export function getExpectedPaymentAmount(
+  order: Order,
+  stage: PaymentStage
+): Money {
+  if (stage === "dp") return order.dpAmountDue;
+  if (stage === "settlement") {
+    return createMoney(
+      Math.max(0, order.totalAmount.amount - order.dpAmountDue.amount)
+    );
+  }
+  return order.totalAmount;
+}
+
+export function submitPaymentProof(
+  order: Order,
+  input: {
+    paymentId: string;
+    stage: PaymentStage;
+    amount?: Money;
+    proofUrl: string;
+    createdAt?: string;
+  }
+): { order: Order; payment: OrderPayment } {
+  if (order.status === "cancelled" || order.status === "completed") {
+    throw new OrderDomainError(
+      "INVALID_PAYMENT_STAGE",
+      "Payments cannot be submitted for completed or cancelled orders"
+    );
+  }
+  if (order.paymentPlan === "full" && input.stage !== "full") {
+    throw new OrderDomainError(
+      "INVALID_PAYMENT_STAGE",
+      "This order uses full payment upfront"
+    );
+  }
+  if (order.paymentPlan === "dp" && input.stage === "full") {
+    throw new OrderDomainError(
+      "INVALID_PAYMENT_STAGE",
+      "This order uses DP + Settlement payment stages"
+    );
+  }
+
+  const payment = createOrderPayment({
+    id: input.paymentId,
+    stage: input.stage,
+    amount: input.amount ?? getExpectedPaymentAmount(order, input.stage),
+    proofUrl: input.proofUrl,
+    status: "pending_verification",
+    createdAt: input.createdAt ?? new Date().toISOString(),
+  });
+
+  const updatedOrder: Order = Object.freeze({
+    ...order,
+    payments: Object.freeze([...order.payments, payment]),
+  });
+
+  return { order: updatedOrder, payment };
+}
+
+export function verifyOrderPayment(
+  order: Order,
+  input: {
+    paymentId: string;
+    decision: "verified" | "rejected";
+    verifiedBy: string;
+    verifiedAt?: string;
+    rejectionReason?: string | null;
+  }
+): { order: Order; nextStatusChanged: boolean; nextOrderStatus: OrderStatus | null } {
+  const target = order.payments.find((p) => p.id === input.paymentId);
+  if (!target) {
+    throw new OrderDomainError("PAYMENT_NOT_FOUND", "Payment record not found");
+  }
+  if (target.status !== "pending_verification") {
+    throw new OrderDomainError(
+      "PAYMENT_ALREADY_PROCESSED",
+      "This payment has already been processed"
+    );
+  }
+
+  const verifiedAt = input.verifiedAt ?? new Date().toISOString();
+  const rejectionReason =
+    input.decision === "rejected"
+      ? (input.rejectionReason ?? "Payment proof rejected")
+      : null;
+
+  let nextOrderStatus: OrderStatus | null = null;
+  if (input.decision === "verified") {
+    if (target.stage === "dp") {
+      nextOrderStatus = "dp_paid";
+    } else if (target.stage === "full" || target.stage === "settlement") {
+      nextOrderStatus =
+        order.orderType === "preorder" && order.status === "pending_payment"
+          ? "in_production"
+          : "paid";
+    }
+  }
+
+  const updatedPayments = order.payments.map((p) =>
+    p.id === target.id
+      ? Object.freeze({
+          ...p,
+          status: input.decision,
+          verifiedBy: input.verifiedBy,
+          verifiedAt,
+          rejectionReason,
+        })
+      : p
+  );
+
+  const updatedOrder: Order = Object.freeze({
+    ...order,
+    status: nextOrderStatus ?? order.status,
+    payments: Object.freeze(updatedPayments),
+  });
+
+  return {
+    order: updatedOrder,
+    nextStatusChanged: nextOrderStatus !== null,
+    nextOrderStatus,
+  };
+}
+
+export function transitionOrderStatus(
+  order: Order,
+  nextStatus: OrderStatus
+): { order: Order; shouldRestoreInventory: boolean } {
+  if (order.status === "cancelled" && nextStatus !== "cancelled") {
+    throw new OrderDomainError(
+      "INVALID_ORDER_TRANSITION",
+      `Cannot transition order from "${order.status}" to "${nextStatus}"`,
+      { fromStatus: order.status, toStatus: nextStatus }
+    );
+  }
+
+  const shouldRestoreInventory =
+    nextStatus === "cancelled" && order.status !== "cancelled";
+
+  return {
+    order: Object.freeze({ ...order, status: nextStatus }),
+    shouldRestoreInventory,
+  };
+}

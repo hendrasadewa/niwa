@@ -680,6 +680,9 @@ importers:
       '@niwa/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@niwa/toko':
+        specifier: workspace:*
+        version: link:../../packages/toko
       '@niwa/toko-validators':
         specifier: workspace:*
         version: link:../../packages/validators/toko
@@ -920,6 +923,12 @@ importers:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
+  packages/toko:
     devDependencies:
       typescript:
         specifier: 'catalog:'

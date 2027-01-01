@@ -1,9 +1,17 @@
+import {
+  executeCreatePreorderBatch,
+  executeDeletePreorderBatch,
+  executeUpdatePreorderBatch,
+} from "@niwa/toko/application";
 import type {
   CreatePreorderBatchInput,
   PreorderBatchDto,
   UpdatePreorderBatchInput,
 } from "@niwa/toko-validators";
+import { createDrizzlePreorderBatchRepository } from "../adapters/preorder-batch-repository";
+import { createDrizzleProductRepository } from "../adapters/product-repository";
 import { TokoErrors } from "../errors";
+import { mapTokoDomainError } from "../errors/map-domain-error";
 import type { PreorderBatchRepo } from "../repositories/preorder-batch";
 import type { ProductRepo } from "../repositories/product";
 import type { PromotionRepo } from "../repositories/promotion";
@@ -102,30 +110,34 @@ export function createPreorderBatchService(deps: {
       input: CreatePreorderBatchInput
     ): Promise<PreorderBatchDto> {
       await storeService.assertStoreOwner(storeId, user);
-      const product = await productRepo.findById(input.product_id);
-      if (!product || product.store_id !== storeId) {
-        throw TokoErrors.productNotFound();
-      }
-      if (product.type !== "preorder") {
-        throw TokoErrors.productTypeMismatch("preorder");
+
+      const batchId = generateId("batch");
+      try {
+        await executeCreatePreorderBatch(
+          {
+            productRepo: createDrizzleProductRepository(productRepo),
+            batchRepo: createDrizzlePreorderBatchRepository(batchRepo),
+          },
+          {
+            id: batchId,
+            storeId,
+            productId: input.product_id,
+            batchName: input.batch_name,
+            openAt: input.open_at,
+            closeAt: input.close_at,
+            maxQuota: input.max_quota,
+            estimatedShipDate: input.estimated_ship_date,
+            allowDp: input.allow_dp,
+            dpPercentage: input.dp_percentage,
+            status: input.status ?? "open",
+          }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
       }
 
-      const row = await batchRepo.create({
-        id: generateId("batch"),
-        store_id: storeId,
-        product_id: input.product_id,
-        batch_name: input.batch_name,
-        open_at: input.open_at,
-        close_at: input.close_at,
-        max_quota: input.max_quota,
-        reserved_qty: 0,
-        estimated_ship_date: input.estimated_ship_date,
-        allow_dp: input.allow_dp,
-        dp_percentage: input.allow_dp ? (input.dp_percentage ?? 50) : null,
-        status: input.status ?? "open",
-      });
-
-      const [hydrated] = await hydrateBatches(storeId, [row]);
+      const row = await batchRepo.findById(batchId);
+      const [hydrated] = await hydrateBatches(storeId, [row!]);
       return hydrated!;
     },
 
@@ -136,29 +148,28 @@ export function createPreorderBatchService(deps: {
       input: UpdatePreorderBatchInput
     ): Promise<PreorderBatchDto> {
       await storeService.assertStoreOwner(storeId, user);
-      const existing = await batchRepo.findById(batchId);
-      if (!existing || existing.store_id !== storeId) {
-        throw TokoErrors.batchNotFound();
+
+      try {
+        await executeUpdatePreorderBatch(
+          { batchRepo: createDrizzlePreorderBatchRepository(batchRepo) },
+          {
+            storeId,
+            batchId,
+            batchName: input.batch_name,
+            openAt: input.open_at,
+            closeAt: input.close_at,
+            maxQuota: input.max_quota,
+            estimatedShipDate: input.estimated_ship_date,
+            allowDp: input.allow_dp,
+            dpPercentage: input.dp_percentage,
+            status: input.status,
+          }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
       }
 
-      const allowDp = input.allow_dp ?? existing.allow_dp;
-      const updated = await batchRepo.update(batchId, {
-        ...(input.batch_name !== undefined
-          ? { batch_name: input.batch_name }
-          : {}),
-        ...(input.open_at !== undefined ? { open_at: input.open_at } : {}),
-        ...(input.close_at !== undefined ? { close_at: input.close_at } : {}),
-        ...(input.max_quota !== undefined ? { max_quota: input.max_quota } : {}),
-        ...(input.estimated_ship_date !== undefined
-          ? { estimated_ship_date: input.estimated_ship_date }
-          : {}),
-        allow_dp: allowDp,
-        dp_percentage: allowDp
-          ? (input.dp_percentage ?? existing.dp_percentage ?? 50)
-          : null,
-        ...(input.status !== undefined ? { status: input.status } : {}),
-      });
-
+      const updated = await batchRepo.findById(batchId);
       const [hydrated] = await hydrateBatches(storeId, [updated!]);
       return hydrated!;
     },
@@ -169,11 +180,15 @@ export function createPreorderBatchService(deps: {
       user: AuthUser
     ): Promise<void> {
       await storeService.assertStoreOwner(storeId, user);
-      const existing = await batchRepo.findById(batchId);
-      if (!existing || existing.store_id !== storeId) {
-        throw TokoErrors.batchNotFound();
+
+      try {
+        await executeDeletePreorderBatch(
+          { batchRepo: createDrizzlePreorderBatchRepository(batchRepo) },
+          { storeId, batchId }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
       }
-      await batchRepo.deleteById(batchId);
     },
   };
 }

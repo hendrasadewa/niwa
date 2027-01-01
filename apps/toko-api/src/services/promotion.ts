@@ -1,17 +1,22 @@
+import { executeValidateVoucher } from "@niwa/toko/application";
+import { isPromotionUsableAt } from "@niwa/toko/domain/promotions";
 import type {
   CreatePromotionInput,
-  DiscountType,
   PromotionDto,
   UpdatePromotionInput,
   ValidateVoucherInput,
 } from "@niwa/toko-validators";
+import {
+  createDrizzlePromotionRepository,
+  toDomainPromotion,
+} from "../adapters/promotion-repository";
 import { TokoErrors } from "../errors";
+import { mapTokoDomainError } from "../errors/map-domain-error";
 import type { ProductRepo } from "../repositories/product";
 import type { PromotionRepo } from "../repositories/promotion";
 import type { StoreRepo } from "../repositories/store";
 import type { AuthUser } from "../types/auth";
 import { generateId } from "../utils/id";
-import { calculateDiscountAmount, isWithinWindow } from "../utils/pricing";
 import { toPromotionDto } from "./mappers";
 import { createStoreService } from "./store";
 
@@ -49,10 +54,8 @@ export function createPromotionService(deps: {
         activeOnly: true,
       });
       const now = new Date().toISOString();
-      const validRows = rows.filter(
-        (r) =>
-          isWithinWindow(r.starts_at, r.ends_at, now) &&
-          (r.max_uses === null || r.used_count < r.max_uses)
+      const validRows = rows.filter((r) =>
+        isPromotionUsableAt(toDomainPromotion(r), now)
       );
       return hydratePromotions(validRows);
     },
@@ -73,33 +76,30 @@ export function createPromotionService(deps: {
       promotion: PromotionDto;
       discount_amount: number;
     }> {
-      const code = input.code.trim().toUpperCase();
-      const promo = await promotionRepo.findVoucherByCode(storeId, code);
-      if (!promo || !promo.is_active) {
-        throw TokoErrors.voucherInvalid("Voucher code is invalid or inactive");
-      }
-      if (!isWithinWindow(promo.starts_at, promo.ends_at)) {
-        throw TokoErrors.voucherInvalid("Voucher code has expired or is not yet active");
-      }
-      if (promo.max_uses !== null && promo.used_count >= promo.max_uses) {
-        throw TokoErrors.voucherInvalid("Voucher usage limit has been reached");
-      }
-      if (input.subtotal < promo.min_order_amount) {
-        throw TokoErrors.voucherInvalid(
-          `Minimum order of Rp ${promo.min_order_amount.toLocaleString("id-ID")} is required for this voucher`
+      const domainRepo = createDrizzlePromotionRepository(promotionRepo);
+      try {
+        const result = await executeValidateVoucher(
+          { promotionRepo: domainRepo },
+          {
+            storeId,
+            code: input.code,
+            subtotalAmount: input.subtotal,
+          }
         );
+        const promoRow = await promotionRepo.findVoucherByCode(
+          storeId,
+          result.promotion.code!
+        );
+        if (!promoRow) {
+          throw TokoErrors.voucherInvalid("Voucher code is invalid or inactive");
+        }
+        return {
+          promotion: toPromotionDto(promoRow),
+          discount_amount: result.discountAmount.amount,
+        };
+      } catch (err) {
+        mapTokoDomainError(err);
       }
-
-      const discountAmount = calculateDiscountAmount(
-        input.subtotal,
-        promo.discount_type as DiscountType,
-        promo.discount_value
-      );
-
-      return {
-        promotion: toPromotionDto(promo),
-        discount_amount: discountAmount,
-      };
     },
 
     async createPromotion(

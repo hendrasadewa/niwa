@@ -82,6 +82,7 @@ jobs:
               - 'apps/toko-api/**'
               - 'packages/api-core/**'
               - 'packages/auth/**'
+              - 'packages/toko/**'
               - 'packages/validators/toko/**'
             web_api:
               - 'apps/web-api/**'

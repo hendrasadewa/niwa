@@ -1,3 +1,8 @@
+import {
+  executeDeleteProduct,
+  executeDeleteProductVariant,
+  executeRotateVariantPrice,
+} from "@niwa/toko/application";
 import type {
   CreateProductInput,
   CreateProductVariantInput,
@@ -17,7 +22,9 @@ import type {
   ProductVariantRow,
   PromotionRow,
 } from "../db/schema";
+import { createDrizzleProductRepository } from "../adapters/product-repository";
 import { TokoErrors } from "../errors";
+import { mapTokoDomainError } from "../errors/map-domain-error";
 import type { ProductRepo } from "../repositories/product";
 import type { ProductAuditRepo } from "../repositories/product-audit";
 import type { ProductTypeRepo } from "../repositories/product-type";
@@ -881,24 +888,20 @@ export function createProductService(deps: {
       if (!product || product.store_id !== storeId) {
         throw TokoErrors.productNotFound();
       }
-      const variants = await productRepo.listVariantsByProduct(productId);
-      const target = variants.find((v) => v.id === variantId);
-      if (!target) throw TokoErrors.variantNotFound();
-      if (variants.length <= 1) {
-        throw TokoErrors.cannotDeleteLastVariant();
+      const target = await productRepo.findVariantById(variantId);
+      if (!target || target.product_id !== productId) {
+        throw TokoErrors.variantNotFound();
       }
 
-      const now = new Date().toISOString();
-      await productRepo.deleteVariantById(variantId);
-
-      if (target.is_default) {
-        const replacement = variants.find((v) => v.id !== variantId);
-        if (replacement) {
-          await productRepo.setDefaultVariant(productId, replacement.id, now);
-        }
+      const domainProductRepo = createDrizzleProductRepository(productRepo);
+      try {
+        await executeDeleteProductVariant(
+          { productRepo: domainProductRepo },
+          { storeId, productId, variantId }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
       }
-
-      await productRepo.syncProductTotalStock(productId);
 
       await logAudit({
         storeId,
@@ -910,7 +913,7 @@ export function createProductService(deps: {
           label: { before: target.label, after: null },
           sku: { before: target.sku, after: null },
         },
-        createdAt: now,
+        createdAt: new Date().toISOString(),
       });
     },
 
@@ -931,22 +934,26 @@ export function createProductService(deps: {
       if (!variant || variant.product_id !== productId) {
         throw TokoErrors.variantNotFound();
       }
-      const prevPrice = await productRepo.findActivePriceForVariant(variantId);
+
+      const domainProductRepo = createDrizzleProductRepository(productRepo);
+      let rotated;
+      try {
+        rotated = await executeRotateVariantPrice(
+          { productRepo: domainProductRepo },
+          {
+            storeId,
+            productId,
+            variantId,
+            priceAmount: input.price,
+            costPriceAmount: input.cost_price,
+          }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
+      }
+
       const now = new Date().toISOString();
-      const newRow = await productRepo.rotateVariantPrice(
-        productId,
-        variantId,
-        {
-          id: generateId("price"),
-          product_id: productId,
-          variant_id: variantId,
-          price: input.price,
-          cost_price: input.cost_price,
-          effective_from: now,
-          effective_to: null,
-        },
-        now
-      );
+      const newRow = await productRepo.findActivePriceForVariant(variantId);
 
       await logAudit({
         storeId,
@@ -956,8 +963,8 @@ export function createProductService(deps: {
         action: "variant.price_changed",
         changes: computeFieldDiff(
           {
-            price: prevPrice?.price ?? null,
-            cost_price: prevPrice?.cost_price ?? null,
+            price: rotated.previousVariant.price.amount,
+            cost_price: rotated.previousVariant.costPrice.amount,
           },
           { price: input.price, cost_price: input.cost_price },
           ["price", "cost_price"]
@@ -965,7 +972,7 @@ export function createProductService(deps: {
         createdAt: now,
       });
 
-      return toProductPriceDto(newRow);
+      return toProductPriceDto(newRow!);
     },
 
     async listVariantPriceHistory(
@@ -1051,10 +1058,17 @@ export function createProductService(deps: {
       if (!existing || existing.store_id !== storeId) {
         throw TokoErrors.productNotFound();
       }
-      const variants = await productRepo.listVariantsByProduct(productId);
-      const now = new Date().toISOString();
 
-      await productRepo.deleteById(productId);
+      const domainProductRepo = createDrizzleProductRepository(productRepo);
+      let deleted;
+      try {
+        deleted = await executeDeleteProduct(
+          { productRepo: domainProductRepo },
+          { storeId, productId }
+        );
+      } catch (err) {
+        mapTokoDomainError(err);
+      }
 
       // Append deletion log AFTER successful delete (no FK cascade on product_id)
       await logAudit({
@@ -1066,9 +1080,9 @@ export function createProductService(deps: {
           product_code: { before: existing.product_code, after: null },
           name: { before: existing.name, after: null },
           type: { before: existing.type, after: null },
-          variant_count: { before: variants.length, after: 0 },
+          variant_count: { before: deleted.variants.length, after: 0 },
         },
-        createdAt: now,
+        createdAt: new Date().toISOString(),
       });
     },
   };

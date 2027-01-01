@@ -48,6 +48,7 @@ Used for lightweight client-only portals and interactive experiments (`not_found
 - **`packages/api-client` (`@niwa/api-client`)** — Shared typed Fetch API client (`createApiClient`, `ApiError`, automatic 401 refresh-retry).
 - **`packages/media` (`@niwa/media`)** — Shared client-side image compression (`compressImage`) converting uploads to WebP before R2 storage.
 - **`packages/sqlite-wasm` (`@niwa/sqlite-wasm`)** — Browser-side SQLite WASM wrapper for local-first experiments (used in `apps/labs`).
+- **`packages/toko` (`@niwa/toko`)** — Pure TypeScript functional DDD core for Toko (`domain/{shared,products,promotions,preorder-batches,cart,orders}` + `application/` use cases), consumed by `apps/toko-api` via Drizzle repository adapters.
 - **`packages/ui` (`@niwa/ui`)** — Shared design tokens and React 19 UI library (consumed as source TypeScript):
   - `@niwa/ui/styles/tokens.css` & `@niwa/ui/tokens` — Calm botanical design tokens & brand themes
   - `@niwa/ui/components` — Lightweight, zero-Radix core primitives (`Button`, `Card`, `DataTable`, `BottomNav`, `PageHeader`, `Spinner`, `ColorSchemeToggle`, etc.)

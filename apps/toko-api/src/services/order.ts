@@ -1,6 +1,20 @@
+import {
+  submitPaymentProof,
+  transitionOrderStatus,
+  verifyOrderPayment,
+} from "@niwa/toko/domain/orders";
+import {
+  calculateBatchDpAmount,
+  reserveBatchQuota,
+} from "@niwa/toko/domain/preorder-batches";
+import {
+  applyItemDiscount,
+  calculateDiscount,
+  createDiscount,
+} from "@niwa/toko/domain/promotions";
+import { createMoney } from "@niwa/toko/domain/shared";
 import type {
   ChannelBreakdownDto,
-  DiscountType,
   ManualOrderInput,
   OrderChannel,
   OrderDto,
@@ -12,7 +26,11 @@ import type {
   SubmitPaymentProofInput,
   VerifyPaymentInput,
 } from "@niwa/toko-validators";
+import { toDomainOrder } from "../adapters/order-repository";
+import { toDomainPreorderBatch } from "../adapters/preorder-batch-repository";
+import { createDrizzlePromotionRepository } from "../adapters/promotion-repository";
 import { TokoErrors } from "../errors";
+import { mapTokoDomainError } from "../errors/map-domain-error";
 import type { CustomerRepo } from "../repositories/customer";
 import type { OrderRepo } from "../repositories/order";
 import type { PreorderBatchRepo } from "../repositories/preorder-batch";
@@ -26,11 +44,6 @@ import {
   generateOrderToken,
   normalizePhone,
 } from "../utils/id";
-import {
-  calculateDiscountAmount,
-  calculateDpAmount,
-  isWithinWindow,
-} from "../utils/pricing";
 import { toOrderDto } from "./mappers";
 import { createPromotionService } from "./promotion";
 import { createStoreService } from "./store";
@@ -70,22 +83,12 @@ export function createOrderService(deps: {
     productId: string,
     unitPrice: number
   ): Promise<number> {
-    const promos = await promotionRepo.listByStore(storeId, { activeOnly: true });
-    const now = new Date().toISOString();
-    const match = promos.find(
-      (p) =>
-        p.type === "item_discount" &&
-        p.target_product_id === productId &&
-        p.is_active &&
-        isWithinWindow(p.starts_at, p.ends_at, now)
-    );
-    if (!match) return unitPrice;
-    const disc = calculateDiscountAmount(
-      unitPrice,
-      match.discount_type as DiscountType,
-      match.discount_value
-    );
-    return Math.max(0, unitPrice - disc);
+    const domainPromos =
+      await createDrizzlePromotionRepository(promotionRepo).listActiveByStore(
+        storeId
+      );
+    return applyItemDiscount(domainPromos, productId, createMoney(unitPrice))
+      .amount;
   }
 
   return {
@@ -265,15 +268,14 @@ export function createOrderService(deps: {
       if (!batch || batch.store_id !== store.id) {
         throw TokoErrors.batchNotFound();
       }
-      if (batch.status !== "open") {
-        throw TokoErrors.batchClosed();
-      }
-      const remaining = Math.max(0, batch.max_quota - batch.reserved_qty);
-      if (input.quantity > remaining) {
-        throw TokoErrors.batchQuotaExceeded(remaining);
-      }
-      if (input.payment_plan === "dp" && !batch.allow_dp) {
-        throw TokoErrors.dpNotAllowed();
+      const domainBatch = toDomainPreorderBatch(batch);
+      try {
+        reserveBatchQuota(domainBatch, input.quantity);
+        if (input.payment_plan === "dp") {
+          calculateBatchDpAmount(domainBatch, createMoney(1));
+        }
+      } catch (err) {
+        mapTokoDomainError(err);
       }
 
       const product = await productRepo.findById(batch.product_id);
@@ -317,7 +319,7 @@ export function createOrderService(deps: {
       const totalAmount = Math.max(0, subtotal - discountAmount) + shippingFee;
       const dpAmountDue =
         input.payment_plan === "dp"
-          ? calculateDpAmount(totalAmount, batch.dp_percentage ?? 50)
+          ? calculateBatchDpAmount(domainBatch, createMoney(totalAmount)).amount
           : 0;
 
       const now = new Date().toISOString();
@@ -507,7 +509,15 @@ export function createOrderService(deps: {
       const totalAmount = subtotal + shippingFee;
       const dpAmountDue =
         input.payment_plan === "dp"
-          ? calculateDpAmount(totalAmount, batch?.dp_percentage ?? 50)
+          ? batch && batch.allow_dp
+            ? calculateBatchDpAmount(
+                toDomainPreorderBatch(batch),
+                createMoney(totalAmount)
+              ).amount
+            : calculateDiscount(
+                createDiscount("percentage", batch?.dp_percentage ?? 50),
+                createMoney(totalAmount)
+              ).amount
           : 0;
 
       const customer = await customerRepo.upsert({
@@ -600,41 +610,32 @@ export function createOrderService(deps: {
       if (!hydrated) throw TokoErrors.orderNotFound();
 
       const { order } = hydrated;
-      if (order.status === "cancelled" || order.status === "completed") {
-        throw TokoErrors.invalidPaymentStage(
-          "Payments cannot be submitted for completed or cancelled orders"
-        );
+      let submitted;
+      try {
+        const domainOrder = toDomainOrder(hydrated);
+        submitted = submitPaymentProof(domainOrder, {
+          paymentId: generateId("pay"),
+          stage: input.payment_stage,
+          amount:
+            input.amount !== undefined ? createMoney(input.amount) : undefined,
+          proofUrl: input.proof_url,
+          createdAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        mapTokoDomainError(err);
       }
-
-      if (order.payment_plan === "full" && input.payment_stage !== "full") {
-        throw TokoErrors.invalidPaymentStage(
-          "This order uses full payment upfront"
-        );
-      }
-      if (order.payment_plan === "dp" && input.payment_stage === "full") {
-        throw TokoErrors.invalidPaymentStage(
-          "This order uses DP + Settlement payment stages"
-        );
-      }
-
-      const expectedAmount =
-        input.payment_stage === "dp"
-          ? order.dp_amount_due
-          : input.payment_stage === "settlement"
-            ? Math.max(0, order.total_amount - order.dp_amount_due)
-            : order.total_amount;
 
       await orderRepo.addPaymentProof({
-        id: generateId("pay"),
+        id: submitted.payment.id,
         order_id: order.id,
-        payment_stage: input.payment_stage,
-        amount: input.amount ?? expectedAmount,
-        proof_url: input.proof_url,
-        status: "pending_verification",
-        verified_by: null,
-        verified_at: null,
-        rejection_reason: null,
-        created_at: new Date().toISOString(),
+        payment_stage: submitted.payment.stage,
+        amount: submitted.payment.amount.amount,
+        proof_url: submitted.payment.proofUrl,
+        status: submitted.payment.status,
+        verified_by: submitted.payment.verifiedBy,
+        verified_at: submitted.payment.verifiedAt,
+        rejection_reason: submitted.payment.rejectionReason,
+        created_at: submitted.payment.createdAt,
       });
 
       const refreshed = await orderRepo.findById(order.id);
@@ -665,24 +666,19 @@ export function createOrderService(deps: {
       if (!hydrated || hydrated.order.store_id !== storeId) {
         throw TokoErrors.orderNotFound();
       }
-      if (payment.status !== "pending_verification") {
-        throw TokoErrors.paymentAlreadyProcessed();
-      }
-
-      let nextOrderStatus: string | null = null;
-      if (input.decision === "verified") {
-        if (payment.payment_stage === "dp") {
-          nextOrderStatus = "dp_paid";
-        } else if (
-          payment.payment_stage === "full" ||
-          payment.payment_stage === "settlement"
-        ) {
-          nextOrderStatus =
-            hydrated.order.order_type === "preorder" &&
-            hydrated.order.status === "pending_payment"
-              ? "in_production"
-              : "paid";
-        }
+      const verifiedAt = new Date().toISOString();
+      let verification;
+      try {
+        const domainOrder = toDomainOrder(hydrated);
+        verification = verifyOrderPayment(domainOrder, {
+          paymentId: payment.id,
+          decision: input.decision,
+          verifiedBy: user.id,
+          verifiedAt,
+          rejectionReason: input.rejection_reason,
+        });
+      } catch (err) {
+        mapTokoDomainError(err);
       }
 
       const updated = await orderRepo.processPaymentVerificationAtomic({
@@ -690,12 +686,12 @@ export function createOrderService(deps: {
         orderId: hydrated.order.id,
         decision: input.decision,
         verifiedBy: user.id,
-        verifiedAt: new Date().toISOString(),
+        verifiedAt,
         rejectionReason:
           input.decision === "rejected"
             ? (input.rejection_reason ?? "Payment proof rejected")
             : null,
-        nextOrderStatus,
+        nextOrderStatus: verification.nextOrderStatus,
       });
 
       return toOrderDto(updated, { includeCostPrice: true });
@@ -712,13 +708,15 @@ export function createOrderService(deps: {
       if (!hydrated || hydrated.order.store_id !== storeId) {
         throw TokoErrors.orderNotFound();
       }
-      const currentStatus = hydrated.order.status;
-      if (currentStatus === "cancelled" && nextStatus !== "cancelled") {
-        throw TokoErrors.invalidOrderTransition(currentStatus, nextStatus);
+      let transition;
+      try {
+        const domainOrder = toDomainOrder(hydrated);
+        transition = transitionOrderStatus(domainOrder, nextStatus);
+      } catch (err) {
+        mapTokoDomainError(err);
       }
 
-      const shouldRestore =
-        nextStatus === "cancelled" && currentStatus !== "cancelled";
+      const shouldRestore = transition.shouldRestoreInventory;
       const totalQty = hydrated.items.reduce((sum, i) => sum + i.quantity, 0);
 
       const updated = await orderRepo.updateOrderStatusAtomic({
