@@ -82,7 +82,7 @@ export function OrderTrackerClient({
     if (!file || !nextPaymentStage) return;
     setUploading(true);
     try {
-      const { url } = await uploadPublicPaymentProof(
+      const { url, compression } = await uploadPublicPaymentProof(
         store.slug,
         order.order_token,
         file
@@ -98,7 +98,9 @@ export function OrderTrackerClient({
       setOrder(res.order);
       toast({
         title: "Payment proof uploaded",
-        description: "The store owner will verify your transfer shortly.",
+        description: compression
+          ? `Compressed (${compression.summary}). The store owner will verify your transfer shortly.`
+          : "The store owner will verify your transfer shortly.",
       });
     } catch (err) {
       toast({

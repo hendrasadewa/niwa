@@ -156,11 +156,18 @@ function AdminSettingsForm({
     if (!file || !activeStore) return;
     setUploading(folder);
     try {
-      const { url } = await uploadStoreAsset(activeStore.id, file, folder);
+      const { url, compression } = await uploadStoreAsset(
+        activeStore.id,
+        file,
+        folder
+      );
       if (folder === "banners") setBannerUrl(url);
       if (folder === "logos") setLogoUrl(url);
       if (folder === "qris") setQrisUrl(url);
-      toast({ title: "Image uploaded to R2" });
+      toast({
+        title: "Image uploaded",
+        ...(compression ? { description: compression.summary } : {}),
+      });
     } catch (err) {
       toast({
         title: "Upload failed",

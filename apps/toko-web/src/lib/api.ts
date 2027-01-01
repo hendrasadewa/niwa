@@ -3,7 +3,12 @@ import {
   createApiClient,
   type RequestOptions,
 } from "@niwa/api-client";
-import { compressImage } from "@niwa/media";
+import {
+  compressImage,
+  formatByteSize,
+  IMAGE_COMPRESSION_PRESETS,
+  type ImageCompressionPreset,
+} from "@niwa/media";
 import { tokoSsoClient } from "./sso";
 
 export { ApiError, type RequestOptions };
@@ -40,16 +45,54 @@ export function clearAuthToken(): void {
   tokoSsoClient.clearAccessToken();
 }
 
-async function prepareImageFile(file: File, maxDimension = 1600): Promise<File> {
+export interface UploadedImageCompressionMeta {
+  originalSize: number;
+  compressedSize: number;
+  mimeType: string;
+  summary: string;
+}
+
+export interface UploadedImageResult {
+  url: string;
+  compression: UploadedImageCompressionMeta | null;
+}
+
+const MAX_RAW_FALLBACK_BYTES = 5 * 1024 * 1024; // 5 MB
+
+const FOLDER_TO_PRESET: Record<
+  "banners" | "logos" | "products" | "qris" | "assets",
+  ImageCompressionPreset
+> = {
+  banners: "banner",
+  logos: "logo",
+  products: "product",
+  qris: "qris",
+  assets: "general",
+};
+
+async function prepareImageFile(
+  file: File,
+  preset: ImageCompressionPreset
+): Promise<{ file: File; compression: UploadedImageCompressionMeta | null }> {
   try {
-    const result = await compressImage(file, {
-      maxWidth: maxDimension,
-      maxHeight: maxDimension,
-      initialQuality: 0.82,
-    });
-    return result.file;
-  } catch {
-    return file;
+    const result = await compressImage(file, IMAGE_COMPRESSION_PRESETS[preset]);
+    const formatLabel = result.mimeType.replace("image/", "").toUpperCase();
+    return {
+      file: result.file,
+      compression: {
+        originalSize: result.originalSize,
+        compressedSize: result.compressedSize,
+        mimeType: result.mimeType,
+        summary: `${formatByteSize(result.originalSize)} → ${formatByteSize(result.compressedSize)} ${formatLabel}`,
+      },
+    };
+  } catch (err) {
+    if (file.size > MAX_RAW_FALLBACK_BYTES) {
+      throw err instanceof Error
+        ? err
+        : new Error("Failed to compress oversized image before upload.");
+    }
+    return { file, compression: null };
   }
 }
 
@@ -57,10 +100,10 @@ export async function uploadStoreAsset(
   storeId: string,
   file: File,
   folder: "banners" | "logos" | "products" | "qris" | "assets" = "assets"
-): Promise<{ url: string }> {
-  const prepared = await prepareImageFile(
+): Promise<UploadedImageResult> {
+  const { file: prepared, compression } = await prepareImageFile(
     file,
-    folder === "banners" ? 1920 : 1280
+    FOLDER_TO_PRESET[folder]
   );
   const token = tokoSsoClient.getAccessToken();
   const formData = new FormData();
@@ -85,15 +128,16 @@ export async function uploadStoreAsset(
     }
     throw new Error(message);
   }
-  return (await res.json()) as { url: string };
+  const data = (await res.json()) as { url: string };
+  return { url: data.url, compression };
 }
 
 export async function uploadPublicPaymentProof(
   storeSlug: string,
   orderToken: string,
   file: File
-): Promise<{ url: string }> {
-  const prepared = await prepareImageFile(file, 1400);
+): Promise<UploadedImageResult> {
+  const { file: prepared, compression } = await prepareImageFile(file, "proof");
   const formData = new FormData();
   formData.append("file", prepared);
 
@@ -114,5 +158,6 @@ export async function uploadPublicPaymentProof(
     }
     throw new Error(message);
   }
-  return (await res.json()) as { url: string };
+  const data = (await res.json()) as { url: string };
+  return { url: data.url, compression };
 }

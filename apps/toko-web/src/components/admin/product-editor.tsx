@@ -431,8 +431,18 @@ export function ProductEditor({ productId }: { productId?: string }) {
     if (!file || !activeStore) return;
     setUploadingGallery(true);
     try {
-      const { url } = await uploadStoreAsset(activeStore.id, file, "products");
+      const { url, compression } = await uploadStoreAsset(
+        activeStore.id,
+        file,
+        "products"
+      );
       setImageUrls((prev) => [...prev.slice(0, 5), url]);
+      if (compression) {
+        toast({
+          title: "Product image uploaded",
+          description: compression.summary,
+        });
+      }
     } catch (err) {
       toast({
         title: "Image upload failed",
@@ -453,8 +463,18 @@ export function ProductEditor({ productId }: { productId?: string }) {
     if (!file || !activeStore) return;
     setUploadingVariantLocalId(localId);
     try {
-      const { url } = await uploadStoreAsset(activeStore.id, file, "products");
+      const { url, compression } = await uploadStoreAsset(
+        activeStore.id,
+        file,
+        "products"
+      );
       updateVariantLocal(localId, { image_url: url });
+      if (compression) {
+        toast({
+          title: "Variant image uploaded",
+          description: compression.summary,
+        });
+      }
     } catch (err) {
       toast({
         title: "Variant image upload failed",
