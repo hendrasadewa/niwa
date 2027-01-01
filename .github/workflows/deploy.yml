@@ -14,13 +14,11 @@ on:
         options:
           - all
           - auth-api
-          - open-po-api
           - pustaka-api
           - blog-api
           - toko-api
           - web-api
           - auth-web
-          - open-po-webapp
           - pustaka-web
           - blog-web
           - toko-web
@@ -39,13 +37,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       auth_api: ${{ (github.event_name == 'workflow_dispatch' && (inputs.app == 'all' || inputs.app == 'auth-api')) || steps.filter.outputs.auth_api == 'true' }}
-      open_po_api: ${{ (github.event_name == 'workflow_dispatch' && (inputs.app == 'all' || inputs.app == 'open-po-api')) || steps.filter.outputs.open_po_api == 'true' }}
       pustaka_api: ${{ (github.event_name == 'workflow_dispatch' && (inputs.app == 'all' || inputs.app == 'pustaka-api')) || steps.filter.outputs.pustaka_api == 'true' }}
       blog_api: ${{ (github.event_name == 'workflow_dispatch' && (inputs.app == 'all' || inputs.app == 'blog-api')) || steps.filter.outputs.blog_api == 'true' }}
       toko_api: ${{ (github.event_name == 'workflow_dispatch' && (inputs.app == 'all' || inputs.app == 'toko-api')) || steps.filter.outputs.toko_api == 'true' }}
       web_api: ${{ (github.event_name == 'workflow_dispatch' && (inputs.app == 'all' || inputs.app == 'web-api')) || steps.filter.outputs.web_api == 'true' }}
       auth_web: ${{ (github.event_name == 'workflow_dispatch' && (inputs.app == 'all' || inputs.app == 'auth-web')) || steps.filter.outputs.auth_web == 'true' }}
-      open_po_webapp: ${{ (github.event_name == 'workflow_dispatch' && (inputs.app == 'all' || inputs.app == 'open-po-webapp')) || steps.filter.outputs.open_po_webapp == 'true' }}
       pustaka_web: ${{ (github.event_name == 'workflow_dispatch' && (inputs.app == 'all' || inputs.app == 'pustaka-web')) || steps.filter.outputs.pustaka_web == 'true' }}
       blog_web: ${{ (github.event_name == 'workflow_dispatch' && (inputs.app == 'all' || inputs.app == 'blog-web')) || steps.filter.outputs.blog_web == 'true' }}
       toko_web: ${{ (github.event_name == 'workflow_dispatch' && (inputs.app == 'all' || inputs.app == 'toko-web')) || steps.filter.outputs.toko_web == 'true' }}
@@ -63,11 +59,6 @@ jobs:
               - 'apps/auth-api/**'
               - 'packages/api-core/**'
               - 'packages/validators/auth/**'
-            open_po_api:
-              - 'apps/open-po-api/**'
-              - 'packages/api-core/**'
-              - 'packages/auth/**'
-              - 'packages/validators/open-po/**'
             pustaka_api:
               - 'apps/pustaka-api/**'
               - 'packages/api-core/**'
@@ -90,12 +81,6 @@ jobs:
               - 'apps/auth-web/**'
               - 'packages/ui/**'
               - 'packages/validators/auth/**'
-            open_po_webapp:
-              - 'apps/open-po-webapp/**'
-              - 'packages/api-client/**'
-              - 'packages/auth/**'
-              - 'packages/ui/**'
-              - 'packages/validators/open-po/**'
             pustaka_web:
               - 'apps/pustaka-web/**'
               - 'packages/api-client/**'
@@ -144,25 +129,6 @@ jobs:
       - run: pnpm --filter @niwa/auth-api typecheck
       - run: pnpm --filter @niwa/auth-api db:migrate:remote
       - run: pnpm --filter @niwa/auth-api run deploy
-
-  deploy-open-po-api:
-    needs: [changes, deploy-auth-api]
-    if: ${{ always() && needs.deploy-auth-api.result != 'failure' && needs.deploy-auth-api.result != 'cancelled' && needs.changes.outputs.open_po_api == 'true' }}
-    runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @niwa/open-po-api typecheck
-      - run: pnpm --filter @niwa/open-po-api db:migrate:remote
-      - run: pnpm --filter @niwa/open-po-api run deploy
 
   deploy-pustaka-api:
     needs: [changes, deploy-auth-api]
@@ -257,27 +223,6 @@ jobs:
       - run: pnpm --filter @niwa/auth-web typecheck
       - run: pnpm --filter @niwa/auth-web run deploy
 
-  deploy-open-po-webapp:
-    needs: [changes, deploy-open-po-api]
-    if: ${{ always() && needs.deploy-open-po-api.result != 'failure' && needs.deploy-open-po-api.result != 'cancelled' && needs.changes.outputs.open_po_webapp == 'true' }}
-    runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      NEXT_PUBLIC_API_URL: https://preorder.api.hendrasadewa.com
-      NEXT_PUBLIC_AUTH_API_URL: https://auth.api.hendrasadewa.com
-      NEXT_PUBLIC_AUTH_WEB_URL: https://auth.hendrasadewa.com
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @niwa/open-po-webapp typecheck
-      - run: pnpm --filter @niwa/open-po-webapp run deploy
-
   deploy-pustaka-web:
     needs: [changes, deploy-pustaka-api]
     if: ${{ always() && needs.deploy-pustaka-api.result != 'failure' && needs.deploy-pustaka-api.result != 'cancelled' && needs.changes.outputs.pustaka_web == 'true' }}
@@ -344,8 +289,8 @@ jobs:
       - run: pnpm --filter @niwa/toko-web run deploy
 
   deploy-labs:
-    needs: [changes, deploy-auth-api, deploy-open-po-api, deploy-pustaka-api, deploy-web-api]
-    if: ${{ always() && needs.deploy-auth-api.result != 'failure' && needs.deploy-open-po-api.result != 'failure' && needs.deploy-pustaka-api.result != 'failure' && needs.deploy-web-api.result != 'failure' && needs.changes.outputs.labs == 'true' }}
+    needs: [changes, deploy-auth-api, deploy-pustaka-api, deploy-web-api]
+    if: ${{ always() && needs.deploy-auth-api.result != 'failure' && needs.deploy-pustaka-api.result != 'failure' && needs.deploy-web-api.result != 'failure' && needs.changes.outputs.labs == 'true' }}
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -353,7 +298,6 @@ jobs:
       VITE_API_URL: https://api.hendrasadewa.com
       VITE_AUTH_API_URL: https://auth.api.hendrasadewa.com
       VITE_PUSTAKA_API_URL: https://pustaka.api.hendrasadewa.com
-      VITE_OPEN_PO_API_URL: https://preorder.api.hendrasadewa.com
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

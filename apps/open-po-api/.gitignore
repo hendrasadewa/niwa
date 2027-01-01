@@ -1,6 +1,0 @@
-node_modules
-dist
-.wrangler
-.docs/
-*.local
-.dev.vars

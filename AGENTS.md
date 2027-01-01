@@ -13,8 +13,6 @@ This file provides guidance to AI coding agents working in the `niwa` monorepo (
 - **`apps/auth-api` (`@niwa/auth-api`, Worker: `niwa-auth-api`, dev port `8788`)**
   - Reference implementation of the canonical Niwa layered API architecture.
   - Standalone Identity Provider (IdP), ES256 JWKS JWT issuer, SSO sessions (`__Host-niwa_session`), Passkeys/WebAuthn, email verification, and multi-app RBAC/ACL service.
-- **`apps/open-po-api` (`@niwa/open-po-api`, Worker: `niwa-open-po-api`, dev port `8789`)**
-  - Micro-ecommerce pre-order management API (stores, products, waves, checkout, Kanban fulfillment, public tracking, reviews) backed by D1 + R2 (`BUCKET`) + `@niwa/auth/server` + `@niwa/api-core`.
 - **`apps/pustaka-api` (`@niwa/pustaka-api`, Worker: `niwa-pustaka-api`, dev port `8787`)**
   - Personal/household library, shared libraries/invites, reading lists, reading progress, and book reviews API backed by D1 + R2 (`BUCKET`) + `@niwa/auth/server` + `@niwa/api-core`.
 - **`apps/blog-api` (`@niwa/blog-api`, Worker: `niwa-blog-api`, dev port `8791`)**
@@ -29,7 +27,6 @@ This file provides guidance to AI coding agents working in the `niwa` monorepo (
 Used for SEO/SSR product web apps:
 - **`apps/web` (`@niwa/web`, Worker: `niwa-web`, dev port `3000`)** — Personal website (`https://hendrasadewa.com`).
 - **`apps/pustaka-web` (`@niwa/pustaka-web`, Worker: `niwa-pustaka-web`, dev port `3001`)** — Pustaka library web app (`https://pustaka.hendrasadewa.com`).
-- **`apps/open-po-webapp` (`@niwa/open-po-webapp`, Worker: `niwa-open-po-webapp`, dev port `3002`)** — Open-PO storefront & seller console (`https://preorder.hendrasadewa.com`). *(Legacy `-webapp` name is intentionally preserved to avoid live Cloudflare Worker churn; all new products must use `<product>-web`.)*
 - **`apps/blog-web` (`@niwa/blog-web`, Worker: `niwa-blog-web`, dev port `3004`)** — Personal ATProto (`standard.site`) semi-micro-blogging web app & Markdown Studio (`https://blog.hendrasadewa.com`).
 - **`apps/toko-web` (`@niwa/toko-web`, Worker: `niwa-toko-web`, dev port `3005`)** — Multi-tenant micro-ecommerce storefront microsites, guest checkout/order tracking, and seller admin dashboard (`https://toko.hendrasadewa.com`).
 
@@ -57,7 +54,7 @@ Used for lightweight client-only portals and interactive experiments (`not_found
   - `@niwa/ui/hooks` — Shared React hooks (`useToast`, `toast`)
   - `@niwa/ui/utils` — `cn()` (`clsx` + `tailwind-merge`)
   - `@niwa/ui/types` — Shared UI types
-- **`packages/validators/{auth,blog,open-po,pustaka,toko}` (`@niwa/*-validators`)** — Domain Zod v4 validation schemas shared across each API and frontend.
+- **`packages/validators/{auth,blog,pustaka,toko}` (`@niwa/*-validators`)** — Domain Zod v4 validation schemas shared across each API and frontend.
 
 ---
 
@@ -71,15 +68,15 @@ Used for lightweight client-only portals and interactive experiments (`not_found
 ```bash
 pnpm dev:web          # @niwa/web (Next.js, port 3000)
 pnpm dev:pustaka-web  # @niwa/pustaka-web (Next.js, port 3001)
-pnpm dev:open-po-web  # @niwa/open-po-webapp (Next.js, port 3002)
 pnpm dev:blog-web     # @niwa/blog-web (Next.js, port 3004)
+pnpm dev:toko-web     # @niwa/toko-web (Next.js, port 3005)
 pnpm dev:auth-web     # @niwa/auth-web (Vite SPA)
 pnpm dev:labs         # @niwa/labs (Vite SPA)
 pnpm dev:pustaka      # @niwa/pustaka-api (Wrangler, port 8787)
 pnpm dev:auth         # @niwa/auth-api (Wrangler, port 8788)
-pnpm dev:open-po      # @niwa/open-po-api (Wrangler, port 8789)
 pnpm dev:api          # @niwa/web-api (Wrangler, port 8790)
 pnpm dev:blog         # @niwa/blog-api (Wrangler, port 8791)
+pnpm dev:toko         # @niwa/toko-api (Wrangler, port 8792)
 pnpm typecheck        # Run typecheck across all workspace packages
 pnpm build            # Run build across all workspace packages
 pnpm deploy:<app>     # Deploy individual apps via Wrangler / OpenNext

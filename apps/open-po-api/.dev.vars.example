@@ -1,5 +1,0 @@
-# Local development secrets for @niwa/open-po-api (wrangler dev --port 8789)
-# Copy this file to .dev.vars and customize your values.
-# Uses JWKS from @niwa/auth-api (/.well-known/jwks.json) for ES256 JWT verification.
-AUTH_API_URL="http://localhost:8788"
-JWT_ISSUER="https://auth.api.hendrasadewa.com"

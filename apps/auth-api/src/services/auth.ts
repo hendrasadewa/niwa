@@ -101,7 +101,7 @@ export function createAuthService({
 
       const normalizedEmail = input.email.toLowerCase();
       const normalizedWhatsapp = input.whatsapp_number ?? "";
-      const targetAppId = input.app_id || "open-po";
+      const targetAppId = input.app_id || "toko";
 
       const existingUser = await userRepo.findByEmail(normalizedEmail);
       if (existingUser) {
@@ -139,7 +139,7 @@ export function createAuthService({
         });
       }
 
-      if (input.role === "seller" && targetAppId === "open-po") {
+      if (input.role === "seller" && targetAppId === "toko") {
         const sellerRole = await roleRepo.findByAppAndName(
           targetAppId,
           "seller"
