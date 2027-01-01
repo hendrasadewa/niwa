@@ -2,7 +2,7 @@ import {
   executeCreateRole,
   executeDeleteRole,
   executeUpdateRolePermissions,
-} from "@niwa/oauth/application";
+} from "./use-cases";
 import { createDrizzleAppRepository } from "../adapters/app-repository";
 import { createDrizzlePermissionRepository } from "../adapters/permission-repository";
 import { createDrizzleRoleRepository } from "../adapters/role-repository";

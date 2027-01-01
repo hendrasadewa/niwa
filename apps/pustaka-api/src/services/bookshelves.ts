@@ -2,7 +2,7 @@ import {
   executeCreateBookshelf,
   executeDeleteBookshelf,
   executeUpdateBookshelf,
-} from "@niwa/pustaka/application";
+} from "./use-cases";
 import {
   createDrizzleBookshelfRepository,
   createDrizzleLibraryMemberRepository,

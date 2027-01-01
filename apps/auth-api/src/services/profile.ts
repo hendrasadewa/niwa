@@ -2,7 +2,7 @@ import {
   executeGrantUserRole,
   executeRevokeUserRole,
   executeUpdateProfile,
-} from "@niwa/oauth/application";
+} from "./use-cases";
 import { systemClock } from "../adapters/infra-ports";
 import { createDrizzleRoleRepository } from "../adapters/role-repository";
 import { createDrizzleUserRepository } from "../adapters/user-repository";

@@ -2,7 +2,7 @@ import {
   executeCreateProduct,
   executeDeleteProduct,
   executeUpdateProduct,
-} from "@niwa/toko/application";
+} from "../use-cases";
 import type {
   CreateProductInput,
   CreateProductVariantInput,

@@ -2,7 +2,7 @@ import {
   executeCreateDraft,
   executeDeleteDraft,
   executeUpdateDraft,
-} from "@niwa/blog/application";
+} from "./draft-use-cases";
 import type { Draft } from "@niwa/blog/domain/drafts";
 import type {
   CreateDraftInput,

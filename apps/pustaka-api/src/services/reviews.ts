@@ -1,4 +1,4 @@
-import { executeCreateBookReview } from "@niwa/pustaka/application";
+import { executeCreateBookReview } from "./use-cases";
 import {
   createDrizzleBookRepository,
   createDrizzleBookReviewRepository,

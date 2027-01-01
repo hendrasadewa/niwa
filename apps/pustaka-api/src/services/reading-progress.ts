@@ -1,4 +1,4 @@
-import { executeUpdateReadingProgress } from "@niwa/pustaka/application";
+import { executeUpdateReadingProgress } from "./use-cases";
 import { computeReadingPercentage } from "@niwa/pustaka/domain/reading";
 import {
   createDrizzleBookRepository,

@@ -130,6 +130,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm audit --audit-level=high
       - run: pnpm --filter @niwa/oauth test
+      - run: pnpm --filter @niwa/auth-api test
       - run: pnpm --filter @niwa/auth-api typecheck
       - run: pnpm --filter @niwa/auth-api db:migrate:remote
       - run: pnpm --filter @niwa/auth-api run deploy
@@ -150,6 +151,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @niwa/pustaka test
+      - run: pnpm --filter @niwa/pustaka-api test
       - run: pnpm --filter @niwa/pustaka-api typecheck
       - run: pnpm --filter @niwa/pustaka-api db:migrate:remote
       - run: pnpm --filter @niwa/pustaka-api run deploy
@@ -170,6 +172,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @niwa/blog test
+      - run: pnpm --filter @niwa/blog-api test
       - run: pnpm --filter @niwa/blog-api typecheck
       - run: pnpm --filter @niwa/blog-api db:migrate:remote
       - run: pnpm --filter @niwa/blog-api run deploy
@@ -190,6 +193,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @niwa/toko test
+      - run: pnpm --filter @niwa/toko-api test
       - run: pnpm --filter @niwa/toko-api typecheck
       - run: pnpm --filter @niwa/toko-api db:migrate:remote
       - run: pnpm --filter @niwa/toko-api run deploy

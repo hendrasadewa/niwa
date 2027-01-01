@@ -3,7 +3,7 @@ import {
   executeResetPassword,
   executeSendVerificationEmail,
   executeVerifyEmail,
-} from "@niwa/oauth/application";
+} from "./use-cases";
 import { createDrizzleIdpSessionRepository } from "../adapters/idp-session-repository";
 import {
   createMailerPortAdapter,

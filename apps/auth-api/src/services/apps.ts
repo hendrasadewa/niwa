@@ -1,7 +1,7 @@
 import {
   executeCreateApp,
   executeUpdateApp,
-} from "@niwa/oauth/application";
+} from "./use-cases";
 import type { RegisteredApp } from "@niwa/oauth/domain/rbac";
 import { createDrizzleAppRepository } from "../adapters/app-repository";
 import { createDrizzleRoleRepository } from "../adapters/role-repository";

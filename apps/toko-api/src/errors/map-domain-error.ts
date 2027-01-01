@@ -1,5 +1,5 @@
 import { AppError } from "@niwa/api-core/errors";
-import { ApplicationError } from "@niwa/toko/application";
+import { ApplicationError } from "./application-error";
 import { OrderDomainError } from "@niwa/toko/domain/orders";
 import { PreorderBatchDomainError } from "@niwa/toko/domain/preorder-batches";
 import { ProductDomainError } from "@niwa/toko/domain/products";

@@ -1,4 +1,4 @@
-import { executeRotateVariantPrice } from "@niwa/toko/application";
+import { executeRotateVariantPrice } from "../use-cases";
 import type {
   ProductPriceDto,
   UpdateProductPriceInput,

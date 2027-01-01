@@ -5,7 +5,7 @@ import {
   executeStartPasskeyRegistration,
   executeVerifyPasskeyLogin,
   executeVerifyPasskeyRegistration,
-} from "@niwa/oauth/application";
+} from "./use-cases";
 import type { PasskeyCredential } from "@niwa/oauth/domain/passkeys";
 import { systemClock, uuidGenerator } from "../adapters/infra-ports";
 import { createDrizzlePasskeyRepository } from "../adapters/passkey-repository";

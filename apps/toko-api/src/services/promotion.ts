@@ -3,7 +3,7 @@ import {
   executeDeletePromotion,
   executeUpdatePromotion,
   executeValidateVoucher,
-} from "@niwa/toko/application";
+} from "./use-cases";
 import { isPromotionUsableAt } from "@niwa/toko/domain/promotions";
 import type {
   CreatePromotionInput,

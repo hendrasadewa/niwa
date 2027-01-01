@@ -43,12 +43,12 @@ Used for lightweight client-only portals and interactive experiments (`not_found
 - **`packages/api-core` (`@niwa/api-core`)** — Shared Hono v4 / Zod v4 backend primitives: `AppError`, `CommonErrors`, `errorHandler`, `notFoundHandler`, `validate()`, `createDbMiddleware()`, `createRbacMiddlewares()`, and `createOriginCorsMiddleware()`.
 - **`packages/auth` (`@niwa/auth`)** — Shared SSO client (`./client`), React provider/hooks (`./react`), ES256 JWKS verifier (`./server`), and JWT types (`./types`).
 - **`packages/api-client` (`@niwa/api-client`)** — Shared typed Fetch API client (`createApiClient`, `ApiError`, automatic 401 refresh-retry).
-- **`packages/blog` (`@niwa/blog`)** — Pure TypeScript functional DDD core for Niwa Blog drafts & publishing invariants (`domain/{shared,drafts}` + `application/drafts`), consumed by `apps/blog-api`.
+- **`packages/blog` (`@niwa/blog`)** — Pure TypeScript functional DDD domain model for Niwa Blog drafts & publishing invariants (`domain/{shared,drafts}`), consumed by `apps/blog-api`.
 - **`packages/media` (`@niwa/media`)** — Shared client-side image compression (`compressImage`) converting uploads to WebP before R2 storage.
-- **`packages/oauth` (`@niwa/oauth`)** — Pure TypeScript functional DDD core for Niwa Identity Provider, SSO, Passkeys, and Multi-App RBAC (`domain/{shared,identity,sessions,sso,passkeys,rbac}` + one-file-per-use-case `application/`), consumed by `apps/auth-api` via Drizzle and WebCrypto/WebAuthn adapters.
-- **`packages/pustaka` (`@niwa/pustaka`)** — Pure TypeScript functional DDD core for Pustaka libraries, invites, catalog, and reading tracking (`domain/{shared,libraries,catalog,reading}` + `application/`), consumed by `apps/pustaka-api`.
+- **`packages/oauth` (`@niwa/oauth`)** — Pure TypeScript functional DDD domain model for Niwa Identity Provider, SSO, Passkeys, and Multi-App RBAC (`domain/{shared,identity,sessions,sso,passkeys,rbac}`), consumed by `apps/auth-api` via Drizzle and WebCrypto/WebAuthn adapters.
+- **`packages/pustaka` (`@niwa/pustaka`)** — Pure TypeScript functional DDD domain model for Pustaka libraries, invites, catalog, and reading tracking (`domain/{shared,libraries,catalog,reading}`), consumed by `apps/pustaka-api`.
 - **`packages/sqlite-wasm` (`@niwa/sqlite-wasm`)** — Browser-side SQLite WASM wrapper for local-first experiments (used in `apps/labs`).
-- **`packages/toko` (`@niwa/toko`)** — Reference pure TypeScript functional DDD core for Toko (`domain/{shared,products,promotions,preorder-batches,cart,orders,shipping}` + one-file-per-use-case `application/`), consumed by `apps/toko-api` via Drizzle repository adapters.
+- **`packages/toko` (`@niwa/toko`)** — Reference pure TypeScript functional DDD domain model for Toko (`domain/{shared,products,promotions,preorder-batches,cart,orders,shipping}`), consumed by `apps/toko-api` via Drizzle repository adapters.
 - **`packages/ui` (`@niwa/ui`)** — Shared design tokens and React 19 UI library (consumed as source TypeScript):
   - `@niwa/ui/styles/tokens.css` & `@niwa/ui/tokens` — Calm botanical design tokens & brand themes
   - `@niwa/ui/components` — Lightweight, zero-Radix core primitives (`Button`, `Card`, `DataTable`, `BottomNav`, `PageHeader`, `Spinner`, `ColorSchemeToggle`, etc.)
@@ -89,7 +89,7 @@ pnpm deploy:<app>     # Deploy individual apps via Wrangler / OpenNext
 
 - **Next.js apps (`web`, `pustaka-web`, `blog-web`, `toko-web`)**: `pnpm dev`, `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm preview`, `pnpm deploy`
 - **Vite SPA apps (`auth-web`, `labs`)**: `pnpm dev`, `pnpm build`, `pnpm typecheck`, `pnpm preview`, `pnpm deploy` (`pnpm lint` in `labs`)
-- **Backend APIs (`auth-api`, `pustaka-api`, `blog-api`, `toko-api`, `web-api`)**: `pnpm dev`, `pnpm typecheck`, `pnpm deploy`, `pnpm db:generate`, `pnpm db:migrate:local`, `pnpm db:migrate:remote`
+- **Backend APIs (`auth-api`, `pustaka-api`, `blog-api`, `toko-api`, `web-api`)**: `pnpm dev`, `pnpm typecheck`, `pnpm test` (where application use-case tests exist), `pnpm deploy`, `pnpm db:generate`, `pnpm db:migrate:local`, `pnpm db:migrate:remote`
 - **DDD Domain Packages (`packages/{blog,oauth,pustaka,toko}`)**: `pnpm --filter @niwa/<pkg> test`, `pnpm --filter @niwa/<pkg> typecheck`
 
 ---
@@ -115,22 +115,24 @@ pnpm deploy:<app>     # Deploy individual apps via Wrangler / OpenNext
      - **Dependency Injection**: Instantiate Drizzle per request via `middlewares/db.ts` and wire repos/services lazily inside per-route factory helpers (`getXService(c)`).
      - **D1 Migrations & Atomicity**: Define tables in `src/db/schema.ts`, generate migrations with `pnpm db:generate` (never hand-edit SQL), and use `db.batch([...])` instead of `db.transaction(...)`.
      - **Detailed Guide & Templates**: Activate the **`niwa-api-architecture`** skill (`.agents/skills/niwa-api-architecture/SKILL.md`) before reading, adding, or refactoring any `apps/*-api` service.
-5. **Domain-Driven Design (DDD) Standard for New Features (`packages/<product>`)**:
-   - Whenever adding new business logic or a new product feature with domain invariants, state machines, or multi-step write workflows, **implement the business logic using functional DDD in `packages/<product>/`** (`packages/toko` is the canonical reference implementation):
-     - **Pure Domain Layer (`domain/<context>/`)**: Zero Hono, Drizzle, Zod, or Cloudflare imports. Organize each bounded context by DDD building block:
+5. **Domain-Driven Design (DDD) Standard for New Features (Pragmatic DDD: Domain in `packages/<product>`, Application Layer in `apps/<product>-api`)**:
+   - Whenever adding new business logic or a new product feature with domain invariants, state machines, or multi-step write workflows, split responsibilities cleanly across **one pure Domain Layer** and **one Application Layer** (never maintain duplicate application layers in both the package and the app):
+     - **Pure Domain Layer (`packages/<product>/domain/<context>/`)**: Zero Hono, Drizzle, Zod, or Cloudflare imports (`packages/toko` is the canonical reference). Do **not** place an `application/` directory inside `packages/<product>`. Organize each bounded context by DDD building block:
        - `entities/` — Aggregate Roots & Child Entities (`readonly` interfaces + `Object.freeze(...)` + pure behavior functions). All mutations to child entities must go through the Aggregate Root.
        - `value-objects/` — Immutable, identity-less values with validation invariants and value equality (shared VOs like `Money` and `DateWindow` live in `domain/shared/value-objects/`).
        - `repositories/` — Repository Port interfaces speaking strictly in Domain Entities (`findById`, `save`, `deleteById`).
        - `errors.ts` — Typed domain error classes with explicit error codes (never HTTP status codes).
        - `index.ts` — Public barrel encapsulating aggregate internals (do not export child-entity mutators directly).
      - **Cross-Aggregate Rule**: Aggregates must reference other Aggregates **by ID only** (e.g., `CartItem` holds `productId`/`variantId`, `Shipment` holds `orderId`), never by embedding another Aggregate object.
-     - **Application Layer (`application/<context>/<use-case>.ts`)**: One file per write use case (`Command`, `Deps`, `Result`, `execute<UseCase>()`). Keep use cases thin: **Load → Call Domain → Save**. Never trust client-sent prices/stock in Commands.
-     - **Infrastructure & Adapters (`apps/<product>-api/src/`)**:
-       - Implement Domain Repository Ports in `src/adapters/*-repository.ts` (use a Staging Unit-of-Work adapter when multiple tables must commit atomically via D1 `db.batch([...])`).
-       - Translate Domain & Application errors to HTTP `AppError`s in `src/errors/map-domain-error.ts`.
-       - **CQRS-Lite & Modular Services**: Keep read-only catalog listings, search hydration, and analytics reports as direct Drizzle queries in `apps/<product>-api` rather than hydrating Aggregates for reads. Split large services into `src/services/<domain>/` (e.g., `order/{checkout,payments,fulfillment,reports}.ts`, `product/{helpers,queries,products,variants,prices}.ts`) and DTO mappers into `src/services/mappers/<domain>.ts` with barrel `index.ts` files.
+     - **Single Application Layer (`apps/<product>-api/src/services/`)**: Owned by the API app—this is the **only** application layer. It handles:
+       - **Write Use Cases**: Orchestrate **Load → Call Domain → Save** (never trust client-sent prices/stock), tenant/ownership authorization, D1 `db.batch([...])` atomic persistence boundaries, and domain-to-HTTP error translation (`src/errors/map-domain-error.ts`). Inject repository/port interfaces into complex write use cases so they stay decoupled from Hono `Context` and Drizzle internals and remain unit-testable with in-memory fakes.
+       - **CQRS-Lite Reads & Modular Organization**: Keep read-only catalog listings, search hydration, and analytics reports as direct Drizzle queries rather than hydrating Aggregates for reads. Split large services into `src/services/<domain>/` (e.g., `order/{checkout,payments,fulfillment,reports}.ts`, `product/{helpers,queries,products,variants,prices}.ts`) and DTO mappers into `src/services/mappers/<domain>.ts` with barrel `index.ts` files.
+     - **Infrastructure & Delivery (`apps/<product>-api/src/`)**:
+       - Implement Domain Repository Ports in `src/adapters/*-repository.ts` backed by Drizzle repositories in `src/repositories/`.
        - **Path-Mirrored Chained Hono Routes (`src/routes/`)**: Mirror the URL path hierarchy in directories (using `[param]` folders for dynamic path segments, e.g., `routes/admin/stores/[storeId]/promotions.ts`). Chain `.use()/.get()/.post()/.patch()/.delete()/.route()` calls directly and export `export type AppType = typeof app` from `src/index.ts`, read inherited path params via `requireParam(c, name)` (no `!` assertions), and instantiate services lazily via per-service helpers in `src/routes/services.ts`.
-     - **Mandatory Domain Unit Tests (`packages/<product>/tests/*.test.ts`)**: Use explicit `.ts` relative imports inside `packages/<product>/` (with `"allowImportingTsExtensions": true` in `tsconfig.json`) so every new aggregate and application use case is verified via native Node `node --test packages/<product>/tests/*.test.ts` (zero DB/network or extra test-runner dependencies required).
+     - **Mandatory Unit Tests**:
+       - **Domain Tests (`packages/<product>/tests/*.test.ts`)**: Use explicit `.ts` relative imports inside `packages/<product>/` (with `"allowImportingTsExtensions": true` in `tsconfig.json`) and verify via `node --test tests/**/*.test.ts` (zero DB/network or extra test-runner dependencies).
+       - **Application Use-Case Tests (`apps/<product>-api/tests/*.test.ts`)**: Test multi-step write workflows (e.g., checkout, payment verification, SSO exchange, RBAC mutations) with in-memory repository fakes via `node --test tests/**/*.test.ts`.
 6. **CI/CD (`.github/workflows/deploy.yml`)**:
    - When adding a new shared package or wiring an existing one into an app, update the `dorny/paths-filter` rules in `.github/workflows/deploy.yml` so changes to shared packages trigger dependent app deployments.
 7. **Workspace Skills (`.agents/skills/`)**:

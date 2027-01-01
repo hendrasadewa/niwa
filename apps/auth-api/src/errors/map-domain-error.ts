@@ -1,5 +1,5 @@
 import { AppError } from "@niwa/api-core/errors";
-import { ApplicationError } from "@niwa/oauth/application";
+import { ApplicationError } from "./application-error";
 import { IdentityDomainError } from "@niwa/oauth/domain/identity";
 import { PasskeyDomainError } from "@niwa/oauth/domain/passkeys";
 import { RbacDomainError } from "@niwa/oauth/domain/rbac";

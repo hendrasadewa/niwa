@@ -2,7 +2,7 @@ import {
   executeCreateLibraryInvite,
   executeJoinByInvite,
   executeRevokeLibraryInvite,
-} from "@niwa/pustaka/application";
+} from "./use-cases";
 import {
   createLibraryInvite,
   evaluateInviteState,

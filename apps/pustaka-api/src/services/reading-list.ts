@@ -1,7 +1,7 @@
 import {
   executeAddToReadingList,
   executeUpdateReadingListStatus,
-} from "@niwa/pustaka/application";
+} from "./use-cases";
 import {
   createDrizzleBookRepository,
   createDrizzleLibraryMemberRepository,

@@ -3,7 +3,7 @@ import {
   executeIssueIdpSession,
   executeRevokeIdpSession,
   executeSubmitSsoConsent,
-} from "@niwa/oauth/application";
+} from "./use-cases";
 import { createDrizzleAppRepository } from "../adapters/app-repository";
 import { createDrizzleConsentRepository } from "../adapters/consent-repository";
 import { createDrizzleIdpSessionRepository } from "../adapters/idp-session-repository";

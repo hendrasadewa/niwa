@@ -3,7 +3,7 @@ import {
   executeDeleteBook,
   executeMoveBook,
   executeUpdateBook,
-} from "@niwa/pustaka/application";
+} from "./use-cases";
 import type { Book } from "@niwa/pustaka/domain/catalog";
 import {
   createCoverStorageAdapter,

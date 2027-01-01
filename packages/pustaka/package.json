@@ -11,8 +11,7 @@
     "./domain/shared": "./domain/shared/index.ts",
     "./domain/libraries": "./domain/libraries/index.ts",
     "./domain/catalog": "./domain/catalog/index.ts",
-    "./domain/reading": "./domain/reading/index.ts",
-    "./application": "./application/index.ts"
+    "./domain/reading": "./domain/reading/index.ts"
   },
   "packageManager": "pnpm@10.32.1",
   "scripts": {

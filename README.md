@@ -56,11 +56,12 @@
 | `packages/api-core` | `@niwa/api-core` | Shared Hono v4 / Zod v4 backend primitives: `AppError`, `CommonErrors`, `errorHandler`, `notFoundHandler`, `validate()`, `createDbMiddleware()`, `createRbacMiddlewares()`, and `createOriginCorsMiddleware()` |
 | `packages/auth` | `@niwa/auth` | Shared first-party SSO client (`./client`), React provider & hooks (`./react`), edge ES256 JWKS verifier (`./server`), and JWT types (`./types`) |
 | `packages/api-client` | `@niwa/api-client` | Shared typed Fetch client (`createApiClient`, `ApiError`) with automatic `401` token refresh & retry |
-| `packages/blog` | `@niwa/blog` | Pure TypeScript functional DDD core for Niwa Blog drafts & publishing invariants (`domain/*` + `application/*`), consumed by `apps/blog-api` |
+| `packages/blog` | `@niwa/blog` | Pure TypeScript functional DDD domain model for Niwa Blog drafts & publishing invariants (`domain/*`), consumed by `apps/blog-api` |
 | `packages/media` | `@niwa/media` | Shared client-side image compression (`compressImage`) converting uploads to WebP before R2 storage |
-| `packages/oauth` | `@niwa/oauth` | Pure TypeScript functional DDD core for Niwa Identity Provider, SSO, Passkeys, and Multi-App RBAC (`domain/*` + `application/*`), consumed by `apps/auth-api` |
-| `packages/pustaka` | `@niwa/pustaka` | Pure TypeScript functional DDD core for Pustaka libraries, invites, catalog, and reading tracking (`domain/*` + `application/*`), consumed by `apps/pustaka-api` |
+| `packages/oauth` | `@niwa/oauth` | Pure TypeScript functional DDD domain model for Niwa Identity Provider, SSO, Passkeys, and Multi-App RBAC (`domain/*`), consumed by `apps/auth-api` |
+| `packages/pustaka` | `@niwa/pustaka` | Pure TypeScript functional DDD domain model for Pustaka libraries, invites, catalog, and reading tracking (`domain/*`), consumed by `apps/pustaka-api` |
 | `packages/sqlite-wasm` | `@niwa/sqlite-wasm` | Shared SQLite WASM (OPFS) Web Worker runtime and typed `postMessage` RPC client (`createSqliteWorkerClient`) for local-first apps |
+| `packages/toko` | `@niwa/toko` | Pure TypeScript functional DDD domain model for Toko products, promotions, pre-order batches, cart, orders, and shipping (`domain/*`), consumed by `apps/toko-api` |
 | `packages/ui` | `@niwa/ui` | Shared design tokens, zero-dependency core components (`./components`), Radix interactive primitives (`./primitives`), universal layout templates (`./templates`), hooks (`./hooks`), and `cn()` utility (`./utils`) — [Live Showcase](https://labs.hendrasadewa.com/demos/design-tokens) |
 | `packages/validators/auth` | `@niwa/auth-validators` | Shared Zod v4 request/form schemas for Auth, SSO & ACL |
 | `packages/validators/blog` | `@niwa/blog-validators` | Shared Zod v4 schemas for ATProto blog drafts, publications, documents & uploads |
@@ -311,6 +312,7 @@ Run these before opening a PR or committing:
 
 ```bash
 pnpm typecheck                 # Typecheck all active apps & shared packages
+pnpm -r --if-present test      # Run domain (packages/*) and API use-case (apps/*-api) tests
 pnpm build                     # Production build for all frontend apps
 pnpm -r --if-present lint      # Lint all configured apps
 ```

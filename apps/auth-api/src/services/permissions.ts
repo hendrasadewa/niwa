@@ -1,7 +1,7 @@
 import {
   executeCreatePermission,
   executeDeletePermission,
-} from "@niwa/oauth/application";
+} from "./use-cases";
 import { createDrizzleAppRepository } from "../adapters/app-repository";
 import { createDrizzlePermissionRepository } from "../adapters/permission-repository";
 import { mapOauthDomainError } from "../errors/map-domain-error";

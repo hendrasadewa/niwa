@@ -5,7 +5,7 @@ import {
   executeRemoveMember,
   executeTransferOwnership,
   executeUpdateLibrary,
-} from "@niwa/pustaka/application";
+} from "./use-cases";
 import type { Library } from "@niwa/pustaka/domain/libraries";
 import type { LibraryScope, LibraryVisibility } from "@niwa/pustaka-validators";
 import {

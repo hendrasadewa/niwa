@@ -1,7 +1,7 @@
 import {
   executeCreateShipment,
   executeUpdateShipment,
-} from "@niwa/toko/application";
+} from "./use-cases";
 import type {
   CreateShipmentInput,
   OrderDto,
