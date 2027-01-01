@@ -353,6 +353,33 @@ export const orderPayments = sqliteTable(
   (table) => [index("order_payments_order_id_idx").on(table.order_id)]
 );
 
+export const orderShipments = sqliteTable(
+  "order_shipments",
+  {
+    id: text("id").primaryKey(),
+    order_id: text("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    store_id: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    method: text("method").notNull().default("courier"), // 'courier' | 'instant' | 'pickup'
+    courier: text("courier").notNull(),
+    tracking_number: text("tracking_number"),
+    status: text("status").notNull().default("shipped"), // 'preparing' | 'shipped' | 'delivered' | 'failed' | 'cancelled'
+    notes: text("notes"),
+    superseded_by_shipment_id: text("superseded_by_shipment_id"),
+    shipped_at: text("shipped_at"),
+    delivered_at: text("delivered_at"),
+    created_at: text("created_at").notNull(),
+    updated_at: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("order_shipments_order_id_idx").on(table.order_id),
+    index("order_shipments_store_id_idx").on(table.store_id),
+  ]
+);
+
 export type StoreRow = typeof stores.$inferSelect;
 export type ProductTypeRow = typeof productTypes.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
@@ -366,3 +393,4 @@ export type CustomerRow = typeof customers.$inferSelect;
 export type OrderRow = typeof orders.$inferSelect;
 export type OrderItemRow = typeof orderItems.$inferSelect;
 export type OrderPaymentRow = typeof orderPayments.$inferSelect;
+export type OrderShipmentRow = typeof orderShipments.$inferSelect;

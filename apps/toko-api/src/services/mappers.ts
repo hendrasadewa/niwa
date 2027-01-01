@@ -7,6 +7,7 @@ import {
   type DiscountType,
   type OrderChannel,
   type OrderDto,
+  type OrderShipmentDto,
   type OrderStatus,
   type OrderType,
   type PaymentInstructions,
@@ -24,6 +25,8 @@ import {
   type ProductVariantDto,
   type PromotionDto,
   type PromotionType,
+  type ShipmentMethod,
+  type ShipmentStatus,
   type StoreDto,
   type StoreLayoutSection,
   type StoreLink,
@@ -338,11 +341,31 @@ export function toPromotionDto(
   };
 }
 
+export function toOrderShipmentDto(
+  row: HydratedOrderRow["shipments"][number]
+): OrderShipmentDto {
+  return {
+    id: row.id,
+    order_id: row.order_id,
+    store_id: row.store_id,
+    method: row.method as ShipmentMethod,
+    courier: row.courier,
+    tracking_number: row.tracking_number,
+    status: row.status as ShipmentStatus,
+    notes: row.notes,
+    superseded_by_shipment_id: row.superseded_by_shipment_id,
+    shipped_at: row.shipped_at,
+    delivered_at: row.delivered_at,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
 export function toOrderDto(
   hydrated: HydratedOrderRow,
   opts?: { includeCostPrice?: boolean }
 ): OrderDto {
-  const { order, customer, items, payments, batchName } = hydrated;
+  const { order, customer, items, payments, shipments, batchName } = hydrated;
   const verifiedPaid = payments
     .filter((p) => p.status === "verified")
     .reduce((sum, p) => sum + p.amount, 0);
@@ -401,6 +424,7 @@ export function toOrderDto(
       rejection_reason: p.rejection_reason,
       created_at: p.created_at,
     })),
+    shipments: shipments.map(toOrderShipmentDto),
     created_at: order.created_at,
     updated_at: order.updated_at,
   };

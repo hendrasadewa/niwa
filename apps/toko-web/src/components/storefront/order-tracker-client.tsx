@@ -159,28 +159,83 @@ export function OrderTrackerClient({
             <Copy className="mr-1.5 h-4 w-4" />
             Copy Tracking Link
           </Button>
-          {order.tracking_number && (
-            <div className="mt-2 flex w-full items-center justify-between gap-2 rounded-[var(--radius-md)] border border-border bg-surface-muted px-3 py-2 text-xs">
-              <div>
-                <span className="text-muted-foreground">
-                  {order.courier ? `${order.courier} Tracking: ` : "Tracking Number: "}
-                </span>
-                <span className="font-mono font-semibold text-foreground">
-                  {order.tracking_number}
-                </span>
-              </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs"
-                onClick={() => {
-                  navigator.clipboard?.writeText(order.tracking_number!);
-                  toast({ title: "Tracking number copied" });
-                }}
-              >
-                <Copy className="mr-1 h-3 w-3" />
-                Copy
-              </Button>
+          {(order.shipments?.length > 0 || order.tracking_number) && (
+            <div className="mt-2 w-full space-y-2">
+              {order.shipments && order.shipments.length > 0 ? (
+                order.shipments.map((shp, idx) => (
+                  <div
+                    key={shp.id}
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border px-3 py-2 text-xs ${
+                      idx === 0 && shp.status !== "cancelled"
+                        ? "border-primary/40 bg-surface-muted"
+                        : "border-border/70 bg-surface-muted/50 opacity-75"
+                    }`}
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="secondary" className="capitalize">
+                          {shp.method}
+                        </Badge>
+                        <span className="font-medium text-foreground">
+                          {shp.courier}
+                        </span>
+                        {shp.tracking_number && (
+                          <span className="font-mono font-semibold text-foreground">
+                            · {shp.tracking_number}
+                          </span>
+                        )}
+                        <Badge variant="outline" className="capitalize">
+                          {shp.status}
+                        </Badge>
+                      </div>
+                      {shp.notes && (
+                        <div className="text-[11px] text-muted-foreground">
+                          {shp.notes}
+                        </div>
+                      )}
+                    </div>
+                    {shp.tracking_number && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(shp.tracking_number!);
+                          toast({ title: "Tracking number copied" });
+                        }}
+                      >
+                        <Copy className="mr-1 h-3 w-3" />
+                        Copy
+                      </Button>
+                    )}
+                  </div>
+                ))
+              ) : order.tracking_number ? (
+                <div className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-md)] border border-border bg-surface-muted px-3 py-2 text-xs">
+                  <div>
+                    <span className="text-muted-foreground">
+                      {order.courier
+                        ? `${order.courier} Tracking: `
+                        : "Tracking Number: "}
+                    </span>
+                    <span className="font-mono font-semibold text-foreground">
+                      {order.tracking_number}
+                    </span>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(order.tracking_number!);
+                      toast({ title: "Tracking number copied" });
+                    }}
+                  >
+                    <Copy className="mr-1 h-3 w-3" />
+                    Copy
+                  </Button>
+                </div>
+              ) : null}
             </div>
           )}
         </CardContent>

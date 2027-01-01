@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ProductTypeSchema } from "./product";
+import type { OrderShipmentDto } from "./shipping";
 
 export const OrderTypeSchema = ProductTypeSchema;
 export type OrderType = z.infer<typeof OrderTypeSchema>;
@@ -173,6 +174,7 @@ export interface OrderDto {
   notes: string | null;
   items: OrderItemDto[];
   payments: OrderPaymentDto[];
+  shipments: OrderShipmentDto[];
   created_at: string;
   updated_at: string;
 }

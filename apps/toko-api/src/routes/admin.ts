@@ -13,12 +13,14 @@ import { createProductRepo } from "../repositories/product";
 import { createProductAuditRepo } from "../repositories/product-audit";
 import { createProductTypeRepo } from "../repositories/product-type";
 import { createPromotionRepo } from "../repositories/promotion";
+import { createShipmentRepo } from "../repositories/shipment";
 import { createStoreRepo } from "../repositories/store";
 import { createOrderService } from "../services/order";
 import { createPreorderBatchService } from "../services/preorder-batch";
 import { createProductService } from "../services/product";
 import { createProductTypeService } from "../services/product-type";
 import { createPromotionService } from "../services/promotion";
+import { createShipmentService } from "../services/shipment";
 import { createStoreService } from "../services/store";
 import type { AppEnv } from "../types/env";
 import {
@@ -27,6 +29,7 @@ import {
   CreateProductSchema,
   CreateProductVariantSchema,
   CreatePromotionSchema,
+  CreateShipmentSchema,
   CreateStoreSchema,
   ManualOrderSchema,
   UpdateCatalogProductTypeSchema,
@@ -36,6 +39,7 @@ import {
   UpdateProductSchema,
   UpdateProductVariantSchema,
   UpdatePromotionSchema,
+  UpdateShipmentSchema,
   UpdateStoreSchema,
   VerifyPaymentSchema,
   validate,
@@ -52,9 +56,15 @@ function getServices(c: Context<AppEnv>) {
   const promotionRepo = createPromotionRepo(db);
   const customerRepo = createCustomerRepo(db);
   const orderRepo = createOrderRepo(db);
+  const shipmentRepo = createShipmentRepo(db);
 
   return {
     storeService: createStoreService({ storeRepo }),
+    shipmentService: createShipmentService({
+      storeRepo,
+      orderRepo,
+      shipmentRepo,
+    }),
     productTypeService: createProductTypeService({
       storeRepo,
       productTypeRepo,
@@ -574,6 +584,44 @@ adminRoutes.patch(
         trackingNumber: body.tracking_number,
         courier: body.courier,
       }
+    );
+    return c.json({ order });
+  }
+);
+
+adminRoutes.post(
+  "/stores/:storeId/orders/:orderId/shipments",
+  validate("json", CreateShipmentSchema),
+  async (c) => {
+    const user = c.get("user")!;
+    const storeId = c.req.param("storeId");
+    const orderId = c.req.param("orderId");
+    const body = c.req.valid("json");
+    const { shipmentService } = getServices(c);
+    const order = await shipmentService.createShipment(
+      storeId,
+      orderId,
+      user,
+      body
+    );
+    return c.json({ order }, 201);
+  }
+);
+
+adminRoutes.patch(
+  "/stores/:storeId/shipments/:shipmentId",
+  validate("json", UpdateShipmentSchema),
+  async (c) => {
+    const user = c.get("user")!;
+    const storeId = c.req.param("storeId");
+    const shipmentId = c.req.param("shipmentId");
+    const body = c.req.valid("json");
+    const { shipmentService } = getServices(c);
+    const order = await shipmentService.updateShipment(
+      storeId,
+      shipmentId,
+      user,
+      body
     );
     return c.json({ order });
   }

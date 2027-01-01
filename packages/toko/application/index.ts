@@ -9,3 +9,4 @@ export * from "./orders/index.ts";
 export * from "./preorder-batches/index.ts";
 export * from "./products/index.ts";
 export * from "./promotions/index.ts";
+export * from "./shipping/index.ts";

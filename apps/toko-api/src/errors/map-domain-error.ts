@@ -4,6 +4,7 @@ import { OrderDomainError } from "@niwa/toko/domain/orders";
 import { PreorderBatchDomainError } from "@niwa/toko/domain/preorder-batches";
 import { ProductDomainError } from "@niwa/toko/domain/products";
 import { PromotionDomainError } from "@niwa/toko/domain/promotions";
+import { ShippingDomainError } from "@niwa/toko/domain/shipping";
 import { TokoErrors } from "./domain";
 
 /**
@@ -97,6 +98,14 @@ export function mapTokoDomainError(err: unknown): never {
           message: err.message,
         });
     }
+  }
+  if (err instanceof ShippingDomainError) {
+    throw new AppError({
+      status: 400,
+      error: "Bad Request",
+      code: err.code,
+      message: err.message,
+    });
   }
   if (err instanceof ApplicationError) {
     switch (err.code) {

@@ -4,6 +4,7 @@ import {
   customers,
   orderItems,
   orderPayments,
+  orderShipments,
   orders,
   preorderBatches,
   products,
@@ -13,6 +14,7 @@ import {
   type OrderItemRow,
   type OrderPaymentRow,
   type OrderRow,
+  type OrderShipmentRow,
 } from "../db/schema";
 
 export interface HydratedOrderRow {
@@ -20,6 +22,7 @@ export interface HydratedOrderRow {
   customer: CustomerRow;
   items: OrderItemRow[];
   payments: OrderPaymentRow[];
+  shipments: OrderShipmentRow[];
   batchName: string | null;
 }
 
@@ -36,21 +39,30 @@ export function createOrderRepo(db: Database) {
       )
     );
 
-    const [customerRows, itemRows, paymentRows, batchRows] = await Promise.all([
-      db.select().from(customers).where(inArray(customers.id, customerIds)),
-      db.select().from(orderItems).where(inArray(orderItems.order_id, orderIds)),
-      db
-        .select()
-        .from(orderPayments)
-        .where(inArray(orderPayments.order_id, orderIds))
-        .orderBy(desc(orderPayments.created_at)),
-      batchIds.length > 0
-        ? db
-            .select()
-            .from(preorderBatches)
-            .where(inArray(preorderBatches.id, batchIds))
-        : Promise.resolve([]),
-    ]);
+    const [customerRows, itemRows, paymentRows, shipmentRows, batchRows] =
+      await Promise.all([
+        db.select().from(customers).where(inArray(customers.id, customerIds)),
+        db
+          .select()
+          .from(orderItems)
+          .where(inArray(orderItems.order_id, orderIds)),
+        db
+          .select()
+          .from(orderPayments)
+          .where(inArray(orderPayments.order_id, orderIds))
+          .orderBy(desc(orderPayments.created_at)),
+        db
+          .select()
+          .from(orderShipments)
+          .where(inArray(orderShipments.order_id, orderIds))
+          .orderBy(desc(orderShipments.created_at)),
+        batchIds.length > 0
+          ? db
+              .select()
+              .from(preorderBatches)
+              .where(inArray(preorderBatches.id, batchIds))
+          : Promise.resolve([]),
+      ]);
 
     const customerMap = new Map(customerRows.map((c) => [c.id, c]));
     const batchMap = new Map(batchRows.map((b) => [b.id, b.batch_name]));
@@ -66,12 +78,19 @@ export function createOrderRepo(db: Database) {
       list.push(pay);
       paymentsMap.set(pay.order_id, list);
     }
+    const shipmentsMap = new Map<string, OrderShipmentRow[]>();
+    for (const shp of shipmentRows) {
+      const list = shipmentsMap.get(shp.order_id) ?? [];
+      list.push(shp);
+      shipmentsMap.set(shp.order_id, list);
+    }
 
     return orderRows.map((order) => ({
       order,
       customer: customerMap.get(order.customer_id)!,
       items: itemsMap.get(order.id) ?? [],
       payments: paymentsMap.get(order.id) ?? [],
+      shipments: shipmentsMap.get(order.id) ?? [],
       batchName: order.preorder_batch_id
         ? (batchMap.get(order.preorder_batch_id) ?? null)
         : null,

@@ -30,8 +30,11 @@ import { useToast } from "@niwa/ui/hooks";
 import type {
   OrderDto,
   OrderPaymentDto,
+  OrderShipmentDto,
   OrderStatus,
   ProductDto,
+  ShipmentMethod,
+  ShipmentStatus,
 } from "@niwa/toko-validators";
 import { apiClient, formatApiErrorMessage } from "@/lib/api";
 import { formatDateTime, formatIdr, ORDER_STATUS_META } from "@/lib/format";
@@ -141,6 +144,69 @@ export default function AdminOrdersPage() {
     onError: (err) =>
       toast({
         title: "Status update failed",
+        description: formatApiErrorMessage(err),
+        variant: "destructive",
+      }),
+  });
+
+  const createShipmentMutation = useMutation({
+    mutationFn: (vars: {
+      orderId: string;
+      method: ShipmentMethod;
+      courier: string;
+      tracking_number: string | null;
+      notes: string | null;
+    }) =>
+      apiClient.post(
+        `/api/v1/admin/stores/${activeStore!.id}/orders/${vars.orderId}/shipments`,
+        {
+          method: vars.method,
+          courier: vars.courier,
+          tracking_number: vars.tracking_number,
+          notes: vars.notes,
+          replace_active_shipment: true,
+        }
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["toko", "admin-orders", activeStore?.id],
+      });
+      toast({ title: "Shipment recorded" });
+    },
+    onError: (err) =>
+      toast({
+        title: "Failed to save shipment",
+        description: formatApiErrorMessage(err),
+        variant: "destructive",
+      }),
+  });
+
+  const updateShipmentMutation = useMutation({
+    mutationFn: (vars: {
+      shipmentId: string;
+      status?: ShipmentStatus;
+      tracking_number?: string | null;
+      notes?: string | null;
+    }) =>
+      apiClient.patch(
+        `/api/v1/admin/stores/${activeStore!.id}/shipments/${vars.shipmentId}`,
+        {
+          ...(vars.status !== undefined ? { status: vars.status } : {}),
+          ...(vars.tracking_number !== undefined
+            ? { tracking_number: vars.tracking_number }
+            : {}),
+          ...(vars.notes !== undefined ? { notes: vars.notes } : {}),
+        }
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["toko", "admin-orders", activeStore?.id],
+      });
+      toast({ title: "Shipment updated" });
+    },
+    onError: (err) =>
+      toast({
+        title: "Shipment update failed",
         description: formatApiErrorMessage(err),
         variant: "destructive",
       }),
@@ -413,16 +479,20 @@ export default function AdminOrdersPage() {
                   </div>
 
                   {ord.status !== "cancelled" && (
-                    <OrderTrackingBar
+                    <OrderShipmentHistoryPanel
                       order={ord}
-                      isPending={statusMutation.isPending}
-                      onSave={(tracking_number, courier) =>
-                        statusMutation.mutate({
+                      isPending={
+                        createShipmentMutation.isPending ||
+                        updateShipmentMutation.isPending
+                      }
+                      onCreate={(payload) =>
+                        createShipmentMutation.mutate({
                           orderId: ord.id,
-                          status: ord.status,
-                          tracking_number,
-                          courier,
+                          ...payload,
                         })
+                      }
+                      onUpdateStatus={(shipmentId, status) =>
+                        updateShipmentMutation.mutate({ shipmentId, status })
                       }
                     />
                   )}
@@ -625,70 +695,179 @@ export default function AdminOrdersPage() {
   );
 }
 
-function OrderTrackingBar({
+function OrderShipmentHistoryPanel({
   order,
   isPending,
-  onSave,
+  onCreate,
+  onUpdateStatus,
 }: {
   order: OrderDto;
   isPending: boolean;
-  onSave: (trackingNumber: string | null, courier: string | null) => void;
+  onCreate: (payload: {
+    method: ShipmentMethod;
+    courier: string;
+    tracking_number: string | null;
+    notes: string | null;
+  }) => void;
+  onUpdateStatus: (shipmentId: string, status: ShipmentStatus) => void;
 }) {
-  const [courier, setCourier] = React.useState(order.courier ?? "");
-  const [trackingNumber, setTrackingNumber] = React.useState(
-    order.tracking_number ?? ""
+  const [method, setMethod] = React.useState<ShipmentMethod>("courier");
+  const [courier, setCourier] = React.useState("");
+  const [trackingNumber, setTrackingNumber] = React.useState("");
+  const [notes, setNotes] = React.useState("");
+
+  const shipments: OrderShipmentDto[] = order.shipments ?? [];
+  const hasActive = shipments.some(
+    (s) =>
+      s.superseded_by_shipment_id === null &&
+      (s.status === "preparing" || s.status === "shipped")
   );
 
-  React.useEffect(() => {
-    setCourier(order.courier ?? "");
-    setTrackingNumber(order.tracking_number ?? "");
-  }, [order.courier, order.tracking_number]);
-
-  const isDirty =
-    courier.trim() !== (order.courier ?? "") ||
-    trackingNumber.trim() !== (order.tracking_number ?? "");
-
   return (
-    <form
-      className="flex flex-wrap items-end gap-2 rounded-[var(--radius-md)] border border-border bg-surface-muted/60 p-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSave(trackingNumber.trim() || null, courier.trim() || null);
-      }}
-    >
-      <div className="flex w-full items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        <Truck className="h-3.5 w-3.5" />
-        Shipment Tracking
+    <div className="space-y-3 rounded-[var(--radius-md)] border border-border bg-surface-muted/60 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <Truck className="h-3.5 w-3.5" />
+          Shipment History ({shipments.length})
+        </div>
       </div>
-      <div className="min-w-[130px] flex-1 space-y-1">
-        <Label className="text-[11px] text-muted-foreground">Courier</Label>
-        <Input
-          className="h-8 bg-surface text-xs"
-          placeholder="e.g. JNE REG, J&T"
-          value={courier}
-          onChange={(e) => setCourier(e.target.value)}
-        />
-      </div>
-      <div className="min-w-[180px] flex-[2] space-y-1">
-        <Label className="text-[11px] text-muted-foreground">
-          Tracking Number (Resi)
-        </Label>
-        <Input
-          className="h-8 bg-surface font-mono text-xs"
-          placeholder="Enter airwaybill / resi"
-          value={trackingNumber}
-          onChange={(e) => setTrackingNumber(e.target.value)}
-        />
-      </div>
-      <Button
-        type="submit"
-        size="sm"
-        variant="secondary"
-        className="h-8"
-        disabled={isPending || !isDirty}
+
+      {shipments.length > 0 && (
+        <div className="space-y-2">
+          {shipments.map((shp) => {
+            const isActive =
+              shp.superseded_by_shipment_id === null &&
+              (shp.status === "preparing" || shp.status === "shipped");
+            return (
+              <div
+                key={shp.id}
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border p-2.5 text-xs ${
+                  isActive
+                    ? "border-primary/40 bg-surface"
+                    : "border-border/70 bg-surface/60 opacity-80"
+                }`}
+              >
+                <div className="space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                    <Badge variant="secondary" className="capitalize">
+                      {shp.method}
+                    </Badge>
+                    <span>{shp.courier}</span>
+                    {shp.tracking_number && (
+                      <span className="font-mono text-foreground">
+                        · {shp.tracking_number}
+                      </span>
+                    )}
+                    <Badge variant="outline" className="capitalize">
+                      {shp.status}
+                    </Badge>
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {formatDateTime(shp.created_at)}
+                    {shp.notes ? ` · ${shp.notes}` : ""}
+                  </div>
+                </div>
+                {isActive && (
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      disabled={isPending}
+                      onClick={() => onUpdateStatus(shp.id, "delivered")}
+                    >
+                      Delivered
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 text-xs text-destructive"
+                      disabled={isPending}
+                      onClick={() => onUpdateStatus(shp.id, "failed")}
+                    >
+                      Failed
+                    </Button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <form
+        className="flex flex-wrap items-end gap-2 pt-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!courier.trim()) return;
+          onCreate({
+            method,
+            courier: courier.trim(),
+            tracking_number: trackingNumber.trim() || null,
+            notes: notes.trim() || null,
+          });
+          setCourier("");
+          setTrackingNumber("");
+          setNotes("");
+        }}
       >
-        Save Tracking
-      </Button>
-    </form>
+        <div className="w-[125px] space-y-1">
+          <Label className="text-[11px] text-muted-foreground">Method</Label>
+          <Select
+            value={method}
+            onValueChange={(val) => setMethod(val as ShipmentMethod)}
+          >
+            <SelectTrigger className="h-8 bg-surface text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="courier">Courier</SelectItem>
+              <SelectItem value="instant">Instant</SelectItem>
+              <SelectItem value="pickup">Pickup</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="min-w-[130px] flex-1 space-y-1">
+          <Label className="text-[11px] text-muted-foreground">Courier</Label>
+          <Input
+            className="h-8 bg-surface text-xs"
+            placeholder="JNE REG / Gojek Instant"
+            value={courier}
+            onChange={(e) => setCourier(e.target.value)}
+          />
+        </div>
+        <div className="min-w-[150px] flex-1 space-y-1">
+          <Label className="text-[11px] text-muted-foreground">
+            Tracking / Resi
+          </Label>
+          <Input
+            className="h-8 bg-surface font-mono text-xs"
+            placeholder="Optional resi or link"
+            value={trackingNumber}
+            onChange={(e) => setTrackingNumber(e.target.value)}
+          />
+        </div>
+        <div className="min-w-[140px] flex-1 space-y-1">
+          <Label className="text-[11px] text-muted-foreground">Note</Label>
+          <Input
+            className="h-8 bg-surface text-xs"
+            placeholder={hasActive ? "Reason for change" : "Optional note"}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        </div>
+        <Button
+          type="submit"
+          size="sm"
+          variant="secondary"
+          className="h-8"
+          disabled={isPending || !courier.trim()}
+        >
+          {hasActive ? "Replace Shipment" : "Add Shipment"}
+        </Button>
+      </form>
+    </div>
   );
 }

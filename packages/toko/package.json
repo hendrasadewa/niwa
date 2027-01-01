@@ -14,6 +14,7 @@
     "./domain/promotions": "./domain/promotions/index.ts",
     "./domain/preorder-batches": "./domain/preorder-batches/index.ts",
     "./domain/orders": "./domain/orders/index.ts",
+    "./domain/shipping": "./domain/shipping/index.ts",
     "./application": "./application/index.ts"
   },
   "packageManager": "pnpm@10.32.1",
